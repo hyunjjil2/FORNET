@@ -3363,7 +3363,7 @@ var GB_STALE_MS = 5*60*1000;
     var c = localStorage.getItem(GB_LS.cache); if(c) GB.data = JSON.parse(c);
   }catch(e){}
 })();
-function gbConfigured_(){ return !!(GB.url && GB.tok); }
+function gbConfigured_(){ return !!GB.url; }
 function gbParseYmd_(s){ var m = String(s||'').match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/); return m ? {y:+m[1], m:+m[2], d:+m[3]} : null; }
 function gbUtc_(o){ return Date.UTC(o.y, o.m-1, o.d); }
 /* 오늘 기준 남은 영업일(주말 제외): 오늘 마감 0, 지났으면 -1. 마감일이 주말이면 서버가 이미 앞의 금요일(eff)로 당겨 보냄 */
@@ -3446,9 +3446,9 @@ function gbSettingsHtml_(){
   var first = !gbConfigured_();
   return '<div class="gb-set">'+
     '<div class="gb-set-title">'+(first?'가부킹 시트 연결하기':'연결 설정 바꾸기')+'</div>'+
-    '<div class="gb-set-desc">가부킹 시트의 Apps Script를 <b>웹 앱으로 배포</b>하면 나오는 주소(…/exec)와, 코드 위쪽 <span class="mono">WEB_TOKEN</span>에 적어 둔 암호를 넣어 주세요. 이 PC 브라우저에만 저장돼요.</div>'+
+    '<div class="gb-set-desc">가부킹 시트의 Apps Script를 <b>웹 앱으로 배포</b>하면 나오는 주소(…/exec)를 넣어 주세요. 코드 위쪽 <span class="mono">WEB_TOKEN</span>에 암호를 적어 두었다면 그 암호도 넣어 주세요(안 적었으면 비워 두면 돼요). 이 PC 브라우저에만 저장돼요.</div>'+
     '<label>웹 앱 주소<input id="gbUrlInput" type="text" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec" value="'+escapeHtml(GB.url)+'"></label>'+
-    '<label>암호<input id="gbTokInput" type="password" autocomplete="off" placeholder="WEB_TOKEN에 적은 암호" value="'+escapeHtml(GB.tok)+'"></label>'+
+    '<label>암호 (코드에 WEB_TOKEN을 적었을 때만)<input id="gbTokInput" type="password" autocomplete="off" placeholder="비워 두면 암호 없이 연결" value="'+escapeHtml(GB.tok)+'"></label>'+
     '<div class="gb-set-btns"><button class="btn btn-sm btn-primary" data-gb="save">저장하고 불러오기</button>'+(first?'':'<button class="btn btn-sm" data-gb="cancel">취소</button><button class="btn btn-sm" data-gb="forget" title="이 브라우저에 저장된 주소·암호를 지웁니다">연결 해제</button>')+'</div>'+
   '</div>';
 }
@@ -3529,7 +3529,6 @@ function gbSave_(){
   var u = (document.getElementById('gbUrlInput').value||'').trim(), t = (document.getElementById('gbTokInput').value||'').trim();
   if(!isValidWebappUrl_(u)){ toast('웹 앱 주소가 올바르지 않아요 — https://script.google.com/macros/s/…/exec 형태여야 해요.', {err:true}); return; }
   if(WEBAPP_URL && u===WEBAPP_URL){ toast('이 주소는 업무 대시보드 서버 주소예요. 가부킹 시트 쪽 웹 앱 주소를 넣어 주세요.', {err:true}); return; }
-  if(!t){ toast('암호를 넣어 주세요.', {err:true}); return; }
   GB.url = u; GB.tok = t; GB.editing = false; GB.err = '';
   try{ localStorage.setItem(GB_LS.url, u); localStorage.setItem(GB_LS.tok, t); }catch(e){}
   renderTabRow(); gbFetch_(true);
@@ -3548,12 +3547,12 @@ function gbFetch_(manual){
   if(!gbConfigured_() || GB.busy) return Promise.resolve();
   GB.busy = true; GB.err = '';
   if(activeTab==='GABOOKING') renderBoard();
-  var url = GB.url + (GB.url.indexOf('?')>=0?'&':'?') + 'token=' + encodeURIComponent(GB.tok);
+  var url = GB.url + (GB.tok ? (GB.url.indexOf('?')>=0?'&':'?') + 'token=' + encodeURIComponent(GB.tok) : '');
   return fetchWithTimeout_(url, {method:'GET', redirect:'follow'})
     .then(function(r){ return r.text(); })
     .then(function(text){
       var j = parseApiResponse_(text);
-      if(!j.ok) throw new Error(j.error==='AUTH' ? '암호가 맞지 않거나 가부킹 스크립트의 WEB_TOKEN이 비어 있어요. ⚙ 연결 설정에서 암호를 확인해 주세요.' : ('가부킹 서버 오류: '+j.error));
+      if(!j.ok) throw new Error(j.error==='AUTH' ? '암호가 맞지 않아요. 가부킹 스크립트의 WEB_TOKEN 값과 ⚙ 연결 설정의 암호가 같은지 확인해 주세요.' : ('가부킹 서버 오류: '+j.error));
       GB.data = {rows:j.rows||[], today:j.today, fetchedAt:Date.now(), sheetUrl:j.sheetUrl||''};
       try{ localStorage.setItem(GB_LS.cache, JSON.stringify(GB.data)); }catch(e){}
       if(manual) toast('가부킹 '+GB.data.rows.length+'건을 불러왔어요.');
