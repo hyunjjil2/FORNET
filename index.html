@@ -410,6 +410,41 @@ img{max-width:100%;}
 .term-apply{padding:1px 7px; font-size:11px; white-space:nowrap;}
 .term-wrap{display:flex; flex-wrap:wrap; align-items:center; gap:4px; margin-top:3px;}
 .term-wrap .term-pill{flex:0 0 auto; max-width:100%;}   /* 알약은 줄어들지 않고, 칸이 모자라면 "문구 넣기" 버튼만 다음 줄로 */
+/* ===== 가부킹 탭 (gb-) ===== */
+.gb-bar{display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; padding:8px 4px 12px;}
+.gb-when{font-size:12px; color:var(--ink-soft);}
+.gb-sum{font-size:12.5px; color:var(--ink);}
+.gb-sum b{font-family:"IBM Plex Mono",monospace;}
+.gb-red{color:var(--danger);}
+.gb-gear{margin-left:auto;}
+.gb-view{display:inline-flex; gap:0;}
+.gb-view .btn{border-radius:0;}
+.gb-view .btn.on{background:var(--ink); color:var(--surface); border-color:var(--ink);}
+.gb-podsel{font:inherit; font-size:12px; padding:5px 8px; border:1px solid var(--line-strong); border-radius:2px; background:var(--surface); color:var(--ink);}
+.gb-podsel.on{border-color:var(--danger); color:var(--danger);}
+.gb-delaybtn.on{border-color:var(--danger); color:var(--danger);}
+.gb-err{margin:0 0 10px; padding:9px 12px; background:var(--danger-soft); color:var(--ink); border-left:4px solid var(--danger); font-size:12.5px;}
+.gb-set{max-width:640px; margin:24px auto; padding:20px 22px; background:var(--surface); border:1px solid var(--line); border-radius:3px; box-shadow:var(--shadow); display:flex; flex-direction:column; gap:12px;}
+.gb-set-title{font-size:16px; font-weight:600;}
+.gb-set-desc{font-size:12.5px; color:var(--ink-soft); line-height:1.55;}
+.gb-set label{display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--ink-soft);}
+.gb-set input{font:inherit; font-size:13px; padding:7px 9px; border:1px solid var(--line-strong); border-radius:2px; background:var(--surface); color:var(--ink);}
+.gb-set-btns{display:flex; gap:8px; flex-wrap:wrap;}
+.gb-row{min-width:0 !important; align-items:start; word-break:keep-all;}
+.gb-row > *{min-width:0; overflow-wrap:anywhere; font-size:12px;}
+.gb-row.head > *{font-size:10.5px;}
+.gb-row.gb-hot{background:color-mix(in srgb, var(--danger) 7%, transparent);}
+.gb-row.gb-cxrow{opacity:.65;}
+.gb-dd{display:inline-block; font-size:11.5px; font-weight:700; padding:1px 7px; border-radius:2px; border:1px solid var(--line-strong); white-space:nowrap; background:var(--surface);}
+.gb-dd.gb-d0{color:#fff; background:var(--danger); border-color:var(--danger);}
+.gb-dd.gb-d1{color:var(--danger); border-color:var(--danger); background:var(--danger-soft);}
+.gb-dd.gb-d2{color:var(--warn); border-color:var(--warn); background:var(--warn-soft);}
+.gb-dd.gb-d3{color:var(--steel); border-color:var(--steel); background:var(--steel-soft);}
+.gb-dd.gb-dn, .gb-dd.gb-past, .gb-dd.gb-cx, .gb-dd.gb-none{color:var(--ink-soft); font-weight:600;}
+.gb-eff{display:block; font-size:10.5px; color:var(--ink-soft);}
+.gb-sheet{display:block; font-size:10.5px; color:var(--ink-soft);}
+.gb-bk, .gb-cn, .gb-etd, .gb-dl{white-space:nowrap;}
+.gb-term .term-pill{max-width:100%;}
 .term-status{font-size:12px; color:var(--ink-soft);}
 .term-status .t-delay{color:var(--danger);}
 .term-status .t-check{color:var(--brass);}
@@ -766,11 +801,11 @@ async function gateHash_(pw){
   return Array.prototype.map.call(new Uint8Array(buf), function(b){ return ('0'+b.toString(16)).slice(-2); }).join('');
 }
 var WEBAPP_URL_KEY = 'fw_webapp_url';
-var EXPECTED_SERVER_VERSION = 20261106; // Code.gs의 최신 SERVER_VERSION(참고용)
+var EXPECTED_SERVER_VERSION = 20261202; // Code.gs의 최신 SERVER_VERSION(참고용)
 /* 배너를 띄우는 기준 — "이 버전보다 낮으면 반드시 Code.gs를 올려야 함"인 최소 필요 버전.
    화면(index.html)만 바뀌고 Code.gs가 안 바뀐 업데이트는 이 숫자를 올리지 않으므로 배너가 뜨지 않음.
    Code.gs를 꼭 교체해야 하는 변경이 생길 때만 이 숫자를 그 버전으로 올림. */
-var MIN_REQUIRED_SERVER_VERSION = 0;   // 0 = 배너를 띄우지 않음(Code.gs가 안 바뀐 동안). 꼭 교체해야 하는 Code.gs 변경이 생길 때만 그 버전 숫자로 올림
+var MIN_REQUIRED_SERVER_VERSION = 20261202;   // 자동 스케줄 알림 기능 — Code.gs를 꼭 교체·재배포해야 하므로 배너로 안내
 function isValidWebappUrl_(u){
   u = String(u||'').trim();
   if(/^https:\/\/script\.google\.com\/(a\/macros\/[^\/\s]+\/|macros\/)s\/[A-Za-z0-9_\-]+\/exec$/.test(u)) return true;
@@ -1954,7 +1989,7 @@ function feedUpcomingAll(){
 function renderChips(){
   var el = document.getElementById('chipRow');
   // 부킹확인중 메모는 루틴(FCL/LCL 등) 구분이 없으므로 루틴 필터 자체를 숨김
-  if(activeTab==='BOOKING_HOLD'){ el.innerHTML=''; el.style.display='none'; return; }
+  if(activeTab==='BOOKING_HOLD' || activeTab==='GABOOKING'){ el.innerHTML=''; el.style.display='none'; return; }
   el.style.display='';
   var chips=[{key:'ALL',label:'전체'}].concat(ROUTE_ORDER.map(function(k){return {key:k,label:ROUTES[k].label};}));
   el.innerHTML = chips.map(function(c){
@@ -2248,7 +2283,8 @@ function jumpToChecklistItemGroup(pairs){
 function renderTabRow(){
   var tabs=[
     {key:'TODAY', label:'오늘 할 일', count: feedTodayAll().length + feedUnassigned().length},
-    {key:'CANCELLED', label:'캔슬', count: feedCancelled().length, plain:true}
+    {key:'CANCELLED', label:'캔슬', count: feedCancelled().length, plain:true},
+    {key:'GABOOKING', label:'가부킹', count: gbTabCount_()}
   ];
   document.getElementById('tabRow').innerHTML = tabs.map(function(t){
     return '<button class="tab-btn'+(activeTab===t.key?' active':'')+'" data-tab="'+t.key+'">'+t.label+'<span class="tab-count mono'+(t.count>0&&!t.plain?' has-count':'')+'">'+t.count+'</span></button>';
@@ -2264,6 +2300,7 @@ function renderTabRow(){
         // 바로 빈 새 메모 작성 화면이 뜨도록 함 — 기존 메모는 왼쪽 목록에서 클릭해서 열람
         if(enteringBookingHold){ bookingHoldEditingId=null; bookingHoldDraft={title:'',body:'',status:'대기중'}; }
         renderChips(); renderTypeChips(); renderTabRow(); renderBoard();
+        if(activeTab==='GABOOKING') gbMaybeFetch_();
       }
       // 부킹확인중 탭에서 다른 탭으로 넘어갈 때, 입력하다 만 자동저장 대기 건이 있으면
       // 먼저 완료시킨 뒤에 화면을 전환 — 그렇지 않으면 편집기 DOM이 사라진 뒤 저장 타이머가
@@ -2317,7 +2354,7 @@ function goToSection(id){
 var sectionCollapsedOverride = {};
 /* 오늘 할 일 탭의 섹션(01·02·03 및 기한 지난 건 별도 섹션)은 업무구분 단추(전체 포함)를 누르면 항상 모두 펼쳐진 상태로 시작함 */
 var TODAY_TAB_SECTIONS = ['sec-today','sec-upcoming','sec-remaining','sec-prealert-old','sec-insurance-old','sec-freetime-old','sec-edi-old','sec-blissue-old'];
-function defaultSectionCollapsed(id){ if(TODAY_TAB_SECTIONS.indexOf(id)>=0) return false; return id!=='sec-today' && id!=='sec-search' && id!=='sec-booking-hold' && id!=='sec-bl-holding' && id!=='sec-cancelled' && id!=='sec-blissue-old' && id!=='sec-prealert-old' && id!=='sec-insurance-old' && id!=='sec-freetime-old' && id!=='sec-edi-old'; }
+function defaultSectionCollapsed(id){ if(id.indexOf('sec-gb-')===0) return ['sec-gb-past','sec-gb-nodl','sec-gb-cx'].indexOf(id)>=0; if(TODAY_TAB_SECTIONS.indexOf(id)>=0) return false; return id!=='sec-today' && id!=='sec-search' && id!=='sec-booking-hold' && id!=='sec-bl-holding' && id!=='sec-cancelled' && id!=='sec-blissue-old' && id!=='sec-prealert-old' && id!=='sec-insurance-old' && id!=='sec-freetime-old' && id!=='sec-edi-old'; }
 function routePillHtml(s){
   var lcl = isLclRoute(s.routeType);
   var doorBadge = '';
@@ -3311,6 +3348,237 @@ function fitRefCols_(){
     board.style.setProperty(c[1], w+'px');
   });
 }
+/* ================= 가부킹 탭 (2026-12-03) =================
+   가부킹 시트 전용 Apps Script 웹 앱(/exec)에서 부킹 목록을 읽어 와서, 이 탭에서만 보여줌.
+   - 연결 주소·암호는 이 PC 브라우저(localStorage)에만 저장. 기존 업무 대시보드 서버(WEBAPP_URL)와는 별개.
+   - 이 탭을 열 때만 가져옴(다른 탭·평소 새로고침 속도에는 영향 없음). 읽기 전용 — 가부킹 시트를 바꾸지 않음.
+   - 터미널 스케줄을 올려 두었으면 같은 termCheckOf_로 모선·ETD를 대조해 지연 등을 표시. */
+var GB_LS = {url:'fw_gbUrl', tok:'fw_gbTok', cache:'fw_gbCache'};
+var GB = {url:'', tok:'', data:null, busy:false, err:'', editing:false, onlyDelay:false, view:'dl', pod:''};
+try{ if(localStorage.getItem('fw_gbView')==='pod') GB.view='pod'; }catch(e){}
+var GB_STALE_MS = 5*60*1000;
+(function gbLoad_(){
+  try{
+    GB.url = localStorage.getItem(GB_LS.url)||''; GB.tok = localStorage.getItem(GB_LS.tok)||'';
+    var c = localStorage.getItem(GB_LS.cache); if(c) GB.data = JSON.parse(c);
+  }catch(e){}
+})();
+function gbConfigured_(){ return !!(GB.url && GB.tok); }
+function gbParseYmd_(s){ var m = String(s||'').match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/); return m ? {y:+m[1], m:+m[2], d:+m[3]} : null; }
+function gbUtc_(o){ return Date.UTC(o.y, o.m-1, o.d); }
+/* 오늘 기준 남은 영업일(주말 제외): 오늘 마감 0, 지났으면 -1. 마감일이 주말이면 서버가 이미 앞의 금요일(eff)로 당겨 보냄 */
+function gbLeft_(effStr){
+  var e = gbParseYmd_(effStr); if(!e) return null;
+  var n = new Date(), t = {y:n.getFullYear(), m:n.getMonth()+1, d:n.getDate()};
+  var a = gbUtc_(t), b = gbUtc_(e);
+  if(b<a) return -1; if(b===a) return 0;
+  var cnt = 0, cur = a;
+  while(cur<b){ cur += 86400000; var dow = new Date(cur).getUTCDay(); if(dow!==0 && dow!==6) cnt++; }
+  return cnt;
+}
+var GB_DOW = ['일','월','화','수','목','금','토'];
+function gbMd_(s, withDow){ var o = gbParseYmd_(s); if(!o) return '-'; return o.m+'/'+o.d+(withDow===false?'':'('+GB_DOW[new Date(gbUtc_(o)).getUTCDay()]+')'); }
+function gbRowsPrepared_(){
+  var q = (document.getElementById('searchInput').value||'').trim().toLowerCase();
+  var rows = (GB.data && GB.data.rows) || [];
+  return rows.map(function(r){
+    var o = Object.assign({}, r);
+    o.left = o.cancelled ? null : gbLeft_(o.eff);
+    var etdOk = o.etd && getDday(o.etd)!==null;
+    // 터미널 대조: 캔슬 건·이미 ETD가 7일 넘게 지난 건은 제외
+    o.tc = null;
+    if(!o.cancelled && etdOk && getDday(o.etd) >= -7) o.tc = termCheckOf_({vessel:o.vessel, voyage:'', pol:o.pol, etd:o.etd, routeType:'', service:'', terminal:''});
+    return o;
+  }).filter(function(o){
+    if(!q) return true;
+    return [o.sheet,o.pol,o.pod,o.vessel,o.bk,o.carrier,o.shipper,o.inputter,o.remark,o.cntr].join(' ').toLowerCase().indexOf(q)>=0;
+  });
+}
+function gbIsDelay_(o){ return !!(o.tc && (o.tc.status==='delay' || o.tc.status==='ambig' || o.tc.status==='early')); }
+function gbCounts_(){
+  var rows = gbRowsPrepared_(), c = {urgent:0, delay:0, manual:0};
+  rows.forEach(function(o){
+    if(o.cancelled) return;
+    if(o.left!=null && o.left>=0 && o.left<=3) c.urgent++;
+    if(gbIsDelay_(o)) c.delay++;
+    if(o.tc && o.tc.manual) c.manual++;
+  });
+  return c;
+}
+function gbTabCount_(){
+  if(!GB.data || !GB.data.rows) return 0;
+  var n = 0;
+  GB.data.rows.forEach(function(r){ if(r.cancelled) return; var l = gbLeft_(r.eff); if(l!=null && l>=0 && l<=3) n++; });
+  return n;
+}
+function gbDdPill_(o){
+  if(o.cancelled) return '<span class="gb-dd gb-cx">캔슬</span>';
+  if(o.left==null) return '<span class="gb-dd gb-none">마감일 없음</span>';
+  if(o.left<0) return '<span class="gb-dd gb-past">마감 지남</span>';
+  if(o.left===0) return '<span class="gb-dd gb-d0">오늘 마감</span>';
+  return '<span class="gb-dd gb-d'+(o.left<=3?o.left:'n')+'">D-'+o.left+'</span>';
+}
+var GB_GRID = 'grid-template-columns:78px 96px minmax(110px,.9fr) 66px minmax(150px,1.3fr) 118px 54px 84px minmax(80px,.8fr) minmax(190px,1.5fr) minmax(90px,1fr);';
+function gbRow_(o){
+  var dl = o.deadline ? gbMd_(o.deadline)+(o.deadlineHm?' '+escapeHtml(o.deadlineHm):'') : '-';
+  if(o.deadline && o.eff && o.eff!==o.deadline) dl += '<span class="gb-eff">'+gbMd_(o.eff)+'로 간주</span>';
+  var term = o.tc ? termBadgeHtml_({vessel:o.vessel, voyage:'', pol:o.pol, etd:o.etd}, o.tc) : '';
+  return '<div class="trow gb-row'+(o.left===0?' gb-hot':'')+(o.cancelled?' gb-cxrow':'')+'" style="'+GB_GRID+'">'+
+    '<span>'+gbDdPill_(o)+'</span>'+
+    '<span class="mono gb-dl">'+dl+'</span>'+
+    '<span class="gb-route" title="'+escapeHtml(o.sheet)+'"><span class="gb-sheet">'+escapeHtml(o.sheet)+'</span>'+escapeHtml(o.pol||'-')+' → '+escapeHtml(o.pod||'-')+'</span>'+
+    '<span class="mono gb-etd">'+gbMd_(o.etd, false)+'</span>'+
+    '<span class="gb-vessel">'+escapeHtml(o.vessel||'-')+'</span>'+
+    '<span class="mono gb-bk">'+escapeHtml(o.bk||'-')+'</span>'+
+    '<span>'+escapeHtml(o.carrier||'-')+'</span>'+
+    '<span class="mono gb-cn">'+escapeHtml(((o.cntr||'')+' '+(o.qty?'×'+o.qty:'')).trim()||'-')+'</span>'+
+    '<span class="gb-shipper">'+escapeHtml(o.shipper||'-')+'</span>'+
+    '<span class="gb-term">'+term+'</span>'+
+    '<span class="gb-remark">'+escapeHtml(o.remark||'')+'</span>'+
+  '</div>';
+}
+function gbTable_(list){
+  if(!list.length) return '<div class="trow empty">해당하는 건이 없습니다</div>';
+  var head = '<div class="trow head gb-row" style="'+GB_GRID+'"><span>마감</span><span>서류마감</span><span>탭 / POL → POD</span><span>ETD</span><span>VESSEL</span><span>BK NO</span><span>선사</span><span>CNTR</span><span>화주</span><span>터미널 대조</span><span>REMARK</span></div>';
+  return head + list.map(gbRow_).join('');
+}
+function gbSettingsHtml_(){
+  var first = !gbConfigured_();
+  return '<div class="gb-set">'+
+    '<div class="gb-set-title">'+(first?'가부킹 시트 연결하기':'연결 설정 바꾸기')+'</div>'+
+    '<div class="gb-set-desc">가부킹 시트의 Apps Script를 <b>웹 앱으로 배포</b>하면 나오는 주소(…/exec)와, 코드 위쪽 <span class="mono">WEB_TOKEN</span>에 적어 둔 암호를 넣어 주세요. 이 PC 브라우저에만 저장돼요.</div>'+
+    '<label>웹 앱 주소<input id="gbUrlInput" type="text" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec" value="'+escapeHtml(GB.url)+'"></label>'+
+    '<label>암호<input id="gbTokInput" type="password" autocomplete="off" placeholder="WEB_TOKEN에 적은 암호" value="'+escapeHtml(GB.tok)+'"></label>'+
+    '<div class="gb-set-btns"><button class="btn btn-sm btn-primary" data-gb="save">저장하고 불러오기</button>'+(first?'':'<button class="btn btn-sm" data-gb="cancel">취소</button><button class="btn btn-sm" data-gb="forget" title="이 브라우저에 저장된 주소·암호를 지웁니다">연결 해제</button>')+'</div>'+
+  '</div>';
+}
+function gbBarHtml_(){
+  var c = gbCounts_();
+  var when = GB.data && GB.data.fetchedAt ? new Date(GB.data.fetchedAt) : null;
+  var whenTxt = when ? String(when.getHours()).padStart(2,'0')+':'+String(when.getMinutes()).padStart(2,'0')+' 기준 · '+((GB.data.rows||[]).length)+'건' : '아직 불러오지 않음';
+  var termPart;
+  if(!TERM_SCHED) termPart = '<button class="btn btn-sm" data-gb="term" title="트레드링스 > 컨테이너 터미널 스케줄 > Excel 다운로드 파일(.xls)을 올리면 가부킹의 모선·ETD를 터미널 출항 일정과 대조해요. 오늘 할 일 탭과 같은 파일을 같이 써요.">터미널 스케줄 올리기</button>';
+  else {
+    termPart = '<button class="btn btn-sm" data-gb="term" title="오늘 받은 터미널 스케줄 엑셀로 다시 올리기">터미널 스케줄 다시 올리기</button>'+
+      '<label class="term-switch"><input type="checkbox" data-gb="termon"'+(TERM_ON?' checked':'')+'><span class="ts-track" aria-hidden="true"></span><span class="ts-label">'+(TERM_ON?'켜짐':'꺼짐')+'</span></label>'+
+      '<span class="term-status'+(termIsToday_()?'':' stale')+'">터미널 '+termMdHm_(TERM_SCHED.asOf)+' 기준'+(termIsToday_()?'':' · ⚠ 오늘 파일이 아니에요')+'</span>';
+  }
+  var delayBtn = (TERM_SCHED && TERM_ON) ? '<button class="btn btn-sm gb-delaybtn'+(GB.onlyDelay?' on':'')+'" data-gb="delay" title="지연·조기출항·확인필요(조기/지연 불명) 건만 보기">'+(GB.onlyDelay?'전체 보기':'터미널 지연 '+c.delay+'건만 보기')+'</button>' : '';
+  var pods = {}; ((GB.data&&GB.data.rows)||[]).forEach(function(r){ if(r.cancelled) return; var k = gbPodKey_(r); pods[k] = (pods[k]||0)+1; });
+  var podOpts = '<option value="">POD 전체</option>'+Object.keys(pods).sort().map(function(k){ return '<option value="'+escapeHtml(k)+'"'+(GB.pod===k?' selected':'')+'>'+escapeHtml(k)+' ('+pods[k]+')</option>'; }).join('');
+  var viewPart = '<span class="gb-view" role="group" aria-label="보기 방식"><button class="btn btn-sm'+(GB.view==='dl'?' on':'')+'" data-gb="view-dl" title="서류마감 가까운 순으로 01·02·03 섹션">마감일순</button><button class="btn btn-sm'+(GB.view==='pod'?' on':'')+'" data-gb="view-pod" title="POD(도착항)별로 묶어서 보기 — 선복 문의가 올 때 해당 항구만 바로 확인">POD별</button></span>'+
+    '<select class="gb-podsel'+(GB.pod?' on':'')+'" data-gb="podsel" title="특정 POD만 보기">'+podOpts+'</select>';
+  return '<div class="gb-bar">'+
+    viewPart+
+    '<button class="btn btn-sm" data-gb="refresh"'+(GB.busy?' disabled':'')+'>'+(GB.busy?'불러오는 중…':'↻ 새로고침')+'</button>'+
+    '<span class="gb-when">'+whenTxt+'</span>'+
+    '<span class="gb-sum">마감 임박(D-3~오늘) <b>'+c.urgent+'</b>건'+((TERM_SCHED&&TERM_ON)?' · 터미널 지연 <b class="'+(c.delay?'gb-red':'')+'">'+c.delay+'</b>건':'')+'</span>'+
+    termPart+delayBtn+
+    '<button class="btn btn-sm gb-gear" data-gb="settings" title="연결 설정">⚙ 연결 설정</button>'+
+  '</div>'+(GB.err?'<div class="gb-err">'+escapeHtml(GB.err)+'</div>':'');
+}
+function gbPodKey_(o){ return String(o.pod||'').trim().toUpperCase() || '(POD 없음)'; }
+/* POD별 보기: 같은 도착항 부킹을 한 섹션에 모음(마감 가까운 순). 마감 지난 건·마감일 없음·캔슬 건은 맨 아래 접힌 섹션 그대로 */
+function gbPodSections_(g){
+  var by = {};
+  g.d0.concat(g.soon, g.later).forEach(function(o){ var k = gbPodKey_(o); (by[k] = by[k]||[]).push(o); });
+  var secs = Object.keys(by).sort().map(function(k, i){
+    var list = by[k].sort(function(a,b){ return (a.eff||'9999').localeCompare(b.eff||'9999') || (a.deadlineHm||'').localeCompare(b.deadlineHm||'') || (a.etd||'').localeCompare(b.etd||''); });
+    var min = list.reduce(function(m,o){ return Math.min(m,o.left); }, 999);
+    var tabs = {}; list.forEach(function(o){ tabs[o.sheet] = 1; });
+    return {id:'sec-gb-pod-'+i, tag:'POD', title:k, sub:'서류마감 가까운 순 · 탭: '+Object.keys(tabs).join(', ')+' · 가장 급한 건 '+(min===0?'오늘 마감':'D-'+min), color:(min===0?'danger':(min<=3?'warn':'steel')), body:gbTable_(list), count:list.length, alert:min===0};
+  });
+  if(!secs.length) secs.push({id:'sec-gb-pod-none', tag:'POD', title:'해당하는 건 없음', sub:'마감 전 건이 없어요', color:'steel', body:gbTable_([]), count:0});
+  return secs.concat([
+    {id:'sec-gb-past', tag:'지남', title:'서류마감 지난 건 (최근 14일 ETD 이내)', sub:'이미 마감이 지난 건', color:'slate', body:gbTable_(g.past), count:g.past.length},
+    {id:'sec-gb-nodl', tag:'?', title:'서류마감일 없음', sub:'서류마감일 칸이 비었거나 날짜로 읽히지 않는 건', color:'brass', body:gbTable_(g.nodl), count:g.nodl.length},
+    {id:'sec-gb-cx', tag:'캔슬', title:'캔슬 표시된 건', sub:'REMARK에 "캔슬"이 들어 있어 제외된 건', color:'slate', body:gbTable_(g.cx), count:g.cx.length}
+  ]);
+}
+function renderGabookingTab(board, q){
+  if(!gbConfigured_() || GB.editing){
+    board.innerHTML = gbSettingsHtml_(); return;
+  }
+  var rows = gbRowsPrepared_();
+  if(GB.onlyDelay && TERM_SCHED && TERM_ON) rows = rows.filter(gbIsDelay_);
+  if(GB.pod) rows = rows.filter(function(o){ return gbPodKey_(o)===GB.pod; });
+  var g = {d0:[], soon:[], later:[], past:[], nodl:[], cx:[]};
+  rows.forEach(function(o){
+    if(o.cancelled) g.cx.push(o);
+    else if(o.left==null) g.nodl.push(o);
+    else if(o.left<0) g.past.push(o);
+    else if(o.left===0) g.d0.push(o);
+    else if(o.left<=3) g.soon.push(o);
+    else g.later.push(o);
+  });
+  function byDl(a,b){ return (a.eff||'9999').localeCompare(b.eff||'9999') || (a.deadlineHm||'').localeCompare(b.deadlineHm||'') || (a.etd||'').localeCompare(b.etd||''); }
+  Object.keys(g).forEach(function(k){ g[k].sort(byDl); });
+  g.past.reverse();
+  var sections = (GB.view==='pod') ? gbPodSections_(g) : [
+    {id:'sec-gb-d0', tag:'01', title:'D-DAY (오늘 마감)', sub:'서류마감이 오늘인 부킹 — 안 쓸 건이면 지금 선사에 캔슬하세요', color:'danger', body:gbTable_(g.d0), count:g.d0.length, alert:true},
+    {id:'sec-gb-soon', tag:'02', title:'D-1 ~ D-3', sub:'영업일 기준 · 마감일이 주말이면 앞의 금요일로 계산 · 안 쓸 건이면 캔슬', color:'warn', body:gbTable_(g.soon), count:g.soon.length},
+    {id:'sec-gb-later', tag:'03', title:'D-4 이상', sub:'서류마감까지 4영업일 이상 남은 건', color:'steel', body:gbTable_(g.later), count:g.later.length},
+    {id:'sec-gb-past', tag:'지남', title:'서류마감 지난 건 (최근 14일 ETD 이내)', sub:'이미 마감이 지난 건 — 터미널 지연 여부 확인용', color:'slate', body:gbTable_(g.past), count:g.past.length},
+    {id:'sec-gb-nodl', tag:'?', title:'서류마감일 없음', sub:'서류마감일 칸이 비었거나 날짜로 읽히지 않는 건 — 시트에서 확인하세요', color:'brass', body:gbTable_(g.nodl), count:g.nodl.length},
+    {id:'sec-gb-cx', tag:'캔슬', title:'캔슬 표시된 건', sub:'REMARK에 "캔슬"이 들어 있어 알림·D-day에서 제외된 건', color:'slate', body:gbTable_(g.cx), count:g.cx.length}
+  ];
+  renderSections(board, sections);
+  board.insertAdjacentHTML('afterbegin', gbBarHtml_());
+}
+function gbSave_(){
+  var u = (document.getElementById('gbUrlInput').value||'').trim(), t = (document.getElementById('gbTokInput').value||'').trim();
+  if(!isValidWebappUrl_(u)){ toast('웹 앱 주소가 올바르지 않아요 — https://script.google.com/macros/s/…/exec 형태여야 해요.', {err:true}); return; }
+  if(WEBAPP_URL && u===WEBAPP_URL){ toast('이 주소는 업무 대시보드 서버 주소예요. 가부킹 시트 쪽 웹 앱 주소를 넣어 주세요.', {err:true}); return; }
+  if(!t){ toast('암호를 넣어 주세요.', {err:true}); return; }
+  GB.url = u; GB.tok = t; GB.editing = false; GB.err = '';
+  try{ localStorage.setItem(GB_LS.url, u); localStorage.setItem(GB_LS.tok, t); }catch(e){}
+  renderTabRow(); gbFetch_(true);
+}
+function gbForget_(){
+  GB.url = ''; GB.tok = ''; GB.data = null; GB.editing = false; GB.err = '';
+  try{ localStorage.removeItem(GB_LS.url); localStorage.removeItem(GB_LS.tok); localStorage.removeItem(GB_LS.cache); }catch(e){}
+  renderTabRow(); renderBoard();
+}
+function gbMaybeFetch_(){
+  if(!gbConfigured_() || GB.busy) return;
+  var at = GB.data && GB.data.fetchedAt || 0;
+  if(Date.now()-at > GB_STALE_MS) gbFetch_(false);
+}
+function gbFetch_(manual){
+  if(!gbConfigured_() || GB.busy) return Promise.resolve();
+  GB.busy = true; GB.err = '';
+  if(activeTab==='GABOOKING') renderBoard();
+  var url = GB.url + (GB.url.indexOf('?')>=0?'&':'?') + 'token=' + encodeURIComponent(GB.tok);
+  return fetchWithTimeout_(url, {method:'GET', redirect:'follow'})
+    .then(function(r){ return r.text(); })
+    .then(function(text){
+      var j = parseApiResponse_(text);
+      if(!j.ok) throw new Error(j.error==='AUTH' ? '암호가 맞지 않거나 가부킹 스크립트의 WEB_TOKEN이 비어 있어요. ⚙ 연결 설정에서 암호를 확인해 주세요.' : ('가부킹 서버 오류: '+j.error));
+      GB.data = {rows:j.rows||[], today:j.today, fetchedAt:Date.now(), sheetUrl:j.sheetUrl||''};
+      try{ localStorage.setItem(GB_LS.cache, JSON.stringify(GB.data)); }catch(e){}
+      if(manual) toast('가부킹 '+GB.data.rows.length+'건을 불러왔어요.');
+    })
+    .catch(function(e){
+      GB.err = '가부킹 불러오기 실패: '+(e && e.name==='AbortError' ? '응답이 너무 오래 걸려요(시간 초과)' : (e.message||e))+' — 잠시 후 ↻ 새로고침을 눌러 주세요.'+(GB.data?' (아래는 마지막으로 불러온 내용이에요)':'');
+    })
+    .finally(function(){ GB.busy = false; renderTabRow(); if(activeTab==='GABOOKING') renderBoard(); });
+}
+document.getElementById('board').addEventListener('click', function(e){
+  var b = e.target.closest('[data-gb]'); if(!b || b.tagName==='INPUT') return;
+  var a = b.dataset.gb;
+  if(a==='refresh') gbFetch_(true);
+  else if(a==='settings'){ GB.editing = true; renderBoard(); }
+  else if(a==='cancel'){ GB.editing = false; renderBoard(); }
+  else if(a==='save') gbSave_();
+  else if(a==='forget') gbForget_();
+  else if(a==='term') document.getElementById('termFileInput').click();
+  else if(a==='delay'){ GB.onlyDelay = !GB.onlyDelay; renderBoard(); }
+  else if(a==='view-dl' || a==='view-pod'){ GB.view = (a==='view-pod'?'pod':'dl'); try{ localStorage.setItem('fw_gbView', GB.view); }catch(e){} renderBoard(); }
+});
+document.getElementById('board').addEventListener('change', function(e){
+  if(e.target && e.target.dataset && e.target.dataset.gb==='podsel'){ GB.pod = e.target.value; renderBoard(); return; }
+  if(e.target && e.target.dataset && e.target.dataset.gb==='termon'){ termSetOn_(e.target.checked); renderAll(); }
+});
 function renderBoard(){
   var q=(document.getElementById('searchInput').value||'').trim().toLowerCase();
   var board=document.getElementById('board');
@@ -3318,6 +3586,7 @@ function renderBoard(){
   else if(activeTab==='CHECKLIST') renderChecklistTab(board, q);
   else if(activeTab==='BL_HOLDING') renderBlHoldingTab(board, q);
   else if(activeTab==='CANCELLED') renderCancelledTab(board, q);
+  else if(activeTab==='GABOOKING') renderGabookingTab(board, q);
   else renderTodayTab(board, q);   // (부킹확인중 탭은 없앰 — 알 수 없는 탭 값이면 오늘 할 일로)
   fitRefCols_();
 }
@@ -5303,7 +5572,16 @@ function termIngest_(wb, fileName){
   var c = termSummary_() || {};
   toast('터미널 스케줄 '+raw.rows.length.toLocaleString()+'행을 읽었어요('+termMdHm_(raw.asOf)+' 기준) · 출항안내 '+(c.total||0)+'건 대조: '+(c.manual?'직접 확인 '+c.manual+', ':'')+'지연 '+(c.delay||0)+', 출항 완료 '+(c.done||0)+', 확인 필요 '+(c.check||0));
   renderAll();
+  termPushToServer_(raw);   // [자동 알림] 서버(구글시트)에도 저장 → 트리거가 이 데이터로 대조해 메일 발송
   return true;
+}
+/* [자동 알림] 올린 터미널 스케줄을 서버에 저장. 화면 동작을 막지 않도록 조용히(실패해도 화면은 정상) 보냄 */
+function termPushToServer_(raw){
+  if(typeof webappReady==='function' && !webappReady()) return;
+  var rows = (raw.rows||[]).map(function(a){ return [a[0], a[1], a[2], a[3], (a[4]==null?'':a[4])]; });
+  apiPost({action:'saveTermSchedule', rows:rows, asOf:raw.asOf, fileName:raw.fileName||''})
+    .then(function(){ toast('터미널 스케줄을 서버에도 저장했어요 — 자동 알림 대조에 사용돼요.'); })
+    .catch(function(e){ toast('터미널 스케줄 서버 저장 실패(화면 표시는 정상): '+(e&&e.message||e)+' · 자동 메일 대조에는 반영이 안 될 수 있어요.', {err:true}); });
 }
 async function termHandleFile_(file){
   try{
