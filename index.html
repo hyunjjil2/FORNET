@@ -5497,7 +5497,7 @@ function termCheckOf_(s){
 }
 /* 출항 안내문에 미리 넣을 문구와 ETD 자리 날짜. 바뀔 게 없으면 null */
 /* 출항 안내문 문구 규칙(현정님 지정, 2026-11-13)
-   1) 대시보드 ETD보다 늦으면 → "출항 지연, 기존 11/15" (ETD 자리에 터미널 출항일)
+   1) 대시보드 ETD보다 늦으면 → "출항 지연, 기존 11/15" (ETD 자리에 터미널 출항일) — 이미 출항까지 했으면 "출항지연 및 출항완료, 기존 11/15"(2026-12-10)
    2) 대시보드 ETD보다 빠르면 → "조기 출항, 기존 11/18"
       대시보드 ETD와 같은 날 출항했으면 → "출항 완료" (날짜 앞 라벨 ATD-ETA)
       ※ 이미 출항한 건은 지연·조기라도 라벨을 ATD-ETA로(실제 출항일이므로)
@@ -5510,7 +5510,8 @@ function termNoticeOf_(s, tc, useAlt){
   var etdD = toDate(s.etd), was = etdD ? termMd_(etdD.getTime()) : '';
   var dep = tc.row.dep, diff = tc.diffDays||0, departed = !!tc.departed, parts = [];
   if(useAlt && tc.alt){ dep = tc.alt.dep; diff = tc.altDiff||0; departed = dep <= Math.max(Date.now(), tc.asOf||0); }   // "지연 ○○로 넣기"를 고른 경우
-  if(diff>0) parts.push('출항 지연'+(was?', 기존 '+was:''));
+  // [2026-12-10 현정님 요청] 지연된 뒤 이미 출항까지 한 건은 "출항 지연"만 쓰면 아직 안 떠난 건지 헷갈려서 → "출항지연 및 출항완료"
+  if(diff>0) parts.push((departed ? '출항지연 및 출항완료' : '출항 지연')+(was?', 기존 '+was:''));
   else if(diff<0) parts.push('조기 출항'+(was?', 기존 '+was:''));
   else if(departed) parts.push('출항 완료');
   if(!departed && termIsTodayMs_(dep)) parts.push('금일 '+termHourText_(dep)+' 출항예정');
@@ -6063,7 +6064,7 @@ function openNoticeModal(kind, presetIds){
   }
   buildClients();
   var state = {};   // id -> {on, note}
-  var PRESETS = ['', '출항 완료', '출항 지연', '조기 출항'];
+  var PRESETS = ['', '출항 완료', '출항 지연', '출항지연 및 출항완료', '조기 출항'];
   function rowsOf(){ var fk = isDoc?'docCls':'etd'; return cands.filter(function(s){ return (s.clientCode||s.client||'-')===selClient; }).sort(function(a,b){ var da=toDate(a[fk]), db=toDate(b[fk]); return (da?da.getTime():9e15)-(db?db.getTime():9e15); }); }
   function stOf(s){
     if(!state[s.id]){
