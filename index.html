@@ -462,6 +462,12 @@ img{max-width:100%;}
 .tl-row{display:grid; grid-template-columns:110px minmax(110px,1fr) minmax(130px,1.1fr) 92px 92px minmax(110px,1fr) minmax(220px,2fr); gap:8px; align-items:start; padding:8px 4px; border-bottom:1px solid var(--line); font-size:12.5px; cursor:pointer;}
 .tl-row:not(.head):hover{background:var(--surface-2);}
 .tl-row.head{font-size:11px; font-weight:700; color:var(--ink-soft); cursor:default;}
+.tl-sort{all:unset; display:inline-flex; align-items:center; gap:3px; cursor:pointer; font:inherit; color:inherit; border-radius:2px; padding:1px 2px;}
+.tl-sort:hover{color:var(--ink); background:var(--surface-2);}
+.tl-sort:focus-visible{outline:2px solid var(--steel, var(--ink)); outline-offset:1px;}
+.tl-sort.on{color:var(--ink);}
+.tl-arrow{font-size:9px; opacity:.55;}
+.tl-sort.on .tl-arrow{opacity:1;}
 .tl-row .mono{overflow-wrap:anywhere;}
 .tl-sub{font-size:11px; color:var(--ink-soft);}
 .tl-reason{font-size:11.5px; color:var(--ink); margin-top:4px; line-height:1.45;}
@@ -5695,36 +5701,86 @@ function termReasonText_(s, tc){
   if(tc.afterFile) base += ' · 파일('+termMdHm_(tc.asOf)+' 기준)을 받은 뒤에 출항 시각이 지났어요 — 실제 출항이 밀렸을 수 있으니 재확인';
   return base;
 }
+/* [2026-12-11 현정님 요청] 터미널 대조 목록 정렬 — 머리글(관리번호·거래처·모선·대시보드 ETD·터미널 출항·터미널·내용)을 누르면 오름차순↔내림차순.
+   "내용"은 지연(조기는 마이너스) 일수 기준이라 "지연 많이 된 순"으로 볼 수 있음. 고른 정렬은 이 화면을 닫았다 열어도(새로고침 전까지) 기억. */
+var TL_SORT = {key:'etd', dir:1};
+var TL_COLS = [
+  {key:'no', label:'관리번호'}, {key:'client', label:'거래처'}, {key:'vessel', label:'모선'},
+  {key:'etd', label:'대시보드 ETD'}, {key:'dep', label:'터미널 출항'}, {key:'term', label:'터미널'}, {key:'diff', label:'내용'}
+];
+function tlSortVal_(it, key){
+  var s = it.s, tc = it.tc, r = tc.row;
+  if(key==='no') return String(s.managementNo||s.id||'');
+  if(key==='client') return String(s.client||'');
+  if(key==='vessel') return String(vesselFullOf_(s)||'');
+  if(key==='etd'){ var d = toDate(s.etd); return d ? d.getTime() : null; }
+  if(key==='dep') return r ? r.dep : null;
+  if(key==='term') return r ? String(r.terminal||'') : '';
+  if(key==='diff'){ if(tc.status==='ambig') return (tc.altDiff!=null ? tc.altDiff : null); return (tc.diffDays!=null ? tc.diffDays : null); }
+  return '';
+}
+function tlSortItems_(items){
+  var k = TL_SORT.key, dir = TL_SORT.dir;
+  return items.slice().sort(function(a,b){
+    var va = tlSortVal_(a,k), vb = tlSortVal_(b,k);
+    var ea = (va===null || va===''), eb = (vb===null || vb==='');
+    if(ea && eb) return 0; if(ea) return 1; if(eb) return -1;   // 빈 값은 항상 맨 아래
+    var c = (typeof va==='number' && typeof vb==='number') ? (va-vb) : String(va).localeCompare(String(vb), 'ko');
+    if(c===0){ var ta = tlSortVal_(a,'etd')||0, tb = tlSortVal_(b,'etd')||0; c = ta-tb; return c; }   // 같으면 ETD 빠른 순
+    return c*dir;
+  });
+}
 function openTermListModal(kind){
   if(!TERM_SCHED || !TERM_ON) return;
   editingId = null;
   var items = termListItems_(kind), label = TERM_LIST_LABEL[kind]||kind;
-  var head = '<div class="tl-row head"><span>관리번호</span><span>거래처</span><span>모선</span><span>대시보드 ETD</span><span>터미널 출항</span><span>터미널</span><span>'+(kind==='check'||kind==='manual'?'확인이 필요한 이유':'내용')+'</span></div>';
-  var body = items.length ? items.map(function(it){
-    var s = it.s, tc = it.tc, r = tc.row, etdD = toDate(s.etd);
-    return '<div class="tl-row" data-tl-open="'+escapeHtml(s.id)+'" title="눌러서 건 상세/수정 열기">'+
-      '<span class="mono">'+escapeHtml(s.managementNo||s.id)+(it.up?'<br><span class="nt-up">02 예정</span>':(it.later?'<br><span class="nt-up">03 이후</span>':''))+'</span>'+
-      '<span>'+escapeHtml(s.client||'-')+'</span>'+
-      '<span>'+escapeHtml(vesselFullOf_(s)||'-')+'<br><span class="tl-sub">'+escapeHtml(s.pol||'POL 미입력')+'</span></span>'+
-      '<span class="mono">'+(etdD?escapeHtml(termMdHm_(etdD.getTime())):'-')+'</span>'+
-      '<span class="mono">'+(r?escapeHtml(termMdHm_(r.dep)):'-')+'</span>'+
-      '<span>'+(r?escapeHtml(r.terminal)+'<br><span class="tl-sub">'+escapeHtml(r.port+' · '+r.call)+'</span>':'-')+'</span>'+
-      '<span>'+termBadgeHtml_(s, tc)+'<div class="tl-reason">'+escapeHtml(termReasonText_(s, tc))+'</div></span>'+
-    '</div>';
-  }).join('') : '<div style="padding:16px 0;color:var(--ink-soft);">해당하는 건이 없어요.</div>';
+  function headHtml(){
+    return '<div class="tl-row head">'+TL_COLS.map(function(c){
+      var on = TL_SORT.key===c.key, lab = (c.key==='diff' ? ((kind==='check'||kind==='manual')?'확인이 필요한 이유':'내용')+' (지연일수)' : c.label);
+      var tip = c.key==='diff' ? '지연 일수로 정렬(조기 출항은 마이너스) — 한 번 더 누르면 반대로' : '눌러서 정렬 — 한 번 더 누르면 반대로';
+      return '<button type="button" class="tl-sort'+(on?' on':'')+'" data-tl-sort="'+c.key+'" title="'+tip+'">'+escapeHtml(lab)+'<span class="tl-arrow">'+(on?(TL_SORT.dir>0?'▲':'▼'):'↕')+'</span></button>';
+    }).join('')+'</div>';
+  }
+  function bodyHtml(){
+    return items.length ? items.map(function(it){
+      var s = it.s, tc = it.tc, r = tc.row, etdD = toDate(s.etd);
+      return '<div class="tl-row" data-tl-open="'+escapeHtml(s.id)+'" title="눌러서 건 상세/수정 열기">'+
+        '<span class="mono">'+escapeHtml(s.managementNo||s.id)+(it.up?'<br><span class="nt-up">02 예정</span>':(it.later?'<br><span class="nt-up">03 이후</span>':''))+'</span>'+
+        '<span>'+escapeHtml(s.client||'-')+'</span>'+
+        '<span>'+escapeHtml(vesselFullOf_(s)||'-')+'<br><span class="tl-sub">'+escapeHtml(s.pol||'POL 미입력')+'</span></span>'+
+        '<span class="mono">'+(etdD?escapeHtml(termMdHm_(etdD.getTime())):'-')+'</span>'+
+        '<span class="mono">'+(r?escapeHtml(termMdHm_(r.dep)):'-')+'</span>'+
+        '<span>'+(r?escapeHtml(r.terminal)+'<br><span class="tl-sub">'+escapeHtml(r.port+' · '+r.call)+'</span>':'-')+'</span>'+
+        '<span>'+termBadgeHtml_(s, tc)+'<div class="tl-reason">'+escapeHtml(termReasonText_(s, tc))+'</div></span>'+
+      '</div>';
+    }).join('') : '<div style="padding:16px 0;color:var(--ink-soft);">해당하는 건이 없어요.</div>';
+  }
+  function drawList(){
+    items = tlSortItems_(items);
+    var box = document.getElementById('tlList'); if(!box) return;
+    box.innerHTML = headHtml()+bodyHtml();
+    box.querySelectorAll('[data-tl-sort]').forEach(function(b){ b.addEventListener('click', function(ev){
+      ev.stopPropagation();
+      var k = b.dataset.tlSort;
+      if(TL_SORT.key===k) TL_SORT.dir = -TL_SORT.dir;
+      else { TL_SORT.key = k; TL_SORT.dir = (k==='diff' ? -1 : 1); }   // "내용(지연일수)"은 처음 누르면 많이 늦은 순부터
+      drawList();
+    }); });
+    box.querySelectorAll('[data-tl-open]').forEach(function(el){ el.addEventListener('click', function(){ openModal(el.dataset.tlOpen); }); });
+  }
   var mc = document.getElementById('modalContent');
   mc.classList.remove('detail'); mc.classList.remove('mcwide'); mc.classList.remove('ntwide'); mc.classList.add('wide');
   mc.innerHTML =
     '<div class="modal-head"><h3>터미널 대조 · '+escapeHtml(label)+' '+items.length+'건</h3><button class="modal-close" id="tlCloseBtn">&times;</button></div>'+
     '<div class="modal-body">'+
-      '<div class="tl-note">트레드링스 터미널 스케줄 '+escapeHtml(termMdHm_(TERM_SCHED.asOf))+' 기준'+(termIsToday_()?'':' <span class="term-stale">⚠ 오늘 파일이 아니에요</span>')+' · 출항안내 01·02 건 중 · 행을 누르면 건 상세/수정이 열려요. 대시보드 ETD는 바뀌지 않아요.</div>'+
-      '<div class="tl-list">'+head+body+'</div>'+
+      '<div class="tl-note">트레드링스 터미널 스케줄 '+escapeHtml(termMdHm_(TERM_SCHED.asOf))+' 기준'+(termIsToday_()?'':' <span class="term-stale">⚠ 오늘 파일이 아니에요</span>')+' · 출항안내 01·02 건 중 · 머리글을 누르면 정렬(한 번 더 누르면 반대로) · 행을 누르면 건 상세/수정이 열려요. 대시보드 ETD는 바뀌지 않아요.</div>'+
+      '<div class="tl-list" id="tlList"></div>'+
     '</div>'+
     '<div class="modal-foot"><span class="mono" style="font-size:11.5px;color:var(--ink-soft);">'+items.length+'건</span>'+
       (items.length?'<button class="btn btn-primary" id="tlNoticeBtn" title="이 건들만 체크된 채로 출항 안내문 창을 열어요(거래처별로 나눠서 만들어요)">이 건들로 출항 안내문 만들기</button>':'<span></span>')+'</div>';
   document.getElementById('modalOverlay').hidden = false;
+  drawList();
   document.getElementById('tlCloseBtn').addEventListener('click', closeModal);
-  mc.querySelectorAll('[data-tl-open]').forEach(function(el){ el.addEventListener('click', function(){ openModal(el.dataset.tlOpen); }); });
   var nb = document.getElementById('tlNoticeBtn');
   if(nb) nb.addEventListener('click', function(){ openNoticeModal('dep', items.map(function(it){ return it.s.id; })); });
 }
