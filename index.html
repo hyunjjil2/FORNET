@@ -431,7 +431,8 @@ img{max-width:100%;}
 .gb-set input{font:inherit; font-size:13px; padding:7px 9px; border:1px solid var(--line-strong); border-radius:2px; background:var(--surface); color:var(--ink);}
 .gb-set-btns{display:flex; gap:8px; flex-wrap:wrap;}
 .gb-row{min-width:0 !important; align-items:start; word-break:keep-all;}
-.gb-row > *{min-width:0; overflow-wrap:anywhere; font-size:12px;}
+.gb-row > *{min-width:0; overflow-wrap:anywhere; font-size:12.5px; font-family:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;}
+.gb-row .mono{font-family:inherit; font-variant-numeric:tabular-nums;}
 .gb-row.head > *{font-size:10.5px;}
 .gb-row.gb-hot{background:color-mix(in srgb, var(--danger) 7%, transparent);}
 .gb-row.gb-cxrow{opacity:.65;}
@@ -441,8 +442,8 @@ img{max-width:100%;}
 .gb-dd.gb-d2{color:var(--warn); border-color:var(--warn); background:var(--warn-soft);}
 .gb-dd.gb-d3{color:var(--steel); border-color:var(--steel); background:var(--steel-soft);}
 .gb-dd.gb-dn, .gb-dd.gb-past, .gb-dd.gb-cx, .gb-dd.gb-none{color:var(--ink-soft); font-weight:600;}
-.gb-eff{display:block; font-size:10.5px; color:var(--ink-soft);}
-.gb-sheet{display:block; font-size:10.5px; color:var(--ink-soft);}
+.gb-eff{display:block; font-size:11.5px; color:var(--ink-soft);}
+.gb-sheet{display:block; font-size:11.5px; color:var(--ink-soft);}
 .gb-bk, .gb-cn, .gb-etd, .gb-dl{white-space:nowrap;}
 .gb-term .term-pill{max-width:100%;}
 .term-status{font-size:12px; color:var(--ink-soft);}
@@ -2354,7 +2355,7 @@ function goToSection(id){
 var sectionCollapsedOverride = {};
 /* 오늘 할 일 탭의 섹션(01·02·03 및 기한 지난 건 별도 섹션)은 업무구분 단추(전체 포함)를 누르면 항상 모두 펼쳐진 상태로 시작함 */
 var TODAY_TAB_SECTIONS = ['sec-today','sec-upcoming','sec-remaining','sec-prealert-old','sec-insurance-old','sec-freetime-old','sec-edi-old','sec-blissue-old'];
-function defaultSectionCollapsed(id){ if(id.indexOf('sec-gb-')===0) return ['sec-gb-past','sec-gb-nodl','sec-gb-cx'].indexOf(id)>=0; if(TODAY_TAB_SECTIONS.indexOf(id)>=0) return false; return id!=='sec-today' && id!=='sec-search' && id!=='sec-booking-hold' && id!=='sec-bl-holding' && id!=='sec-cancelled' && id!=='sec-blissue-old' && id!=='sec-prealert-old' && id!=='sec-insurance-old' && id!=='sec-freetime-old' && id!=='sec-edi-old'; }
+function defaultSectionCollapsed(id){ if(id.indexOf('sec-gb-')===0) return ['sec-gb-nodl','sec-gb-cx'].indexOf(id)>=0; if(TODAY_TAB_SECTIONS.indexOf(id)>=0) return false; return id!=='sec-today' && id!=='sec-search' && id!=='sec-booking-hold' && id!=='sec-bl-holding' && id!=='sec-cancelled' && id!=='sec-blissue-old' && id!=='sec-prealert-old' && id!=='sec-insurance-old' && id!=='sec-freetime-old' && id!=='sec-edi-old'; }
 function routePillHtml(s){
   var lcl = isLclRoute(s.routeType);
   var doorBadge = '';
@@ -3562,8 +3563,9 @@ function gbPodSections_(g){
     return {id:'sec-gb-pod-'+i, tag:'POD', title:k, sub:'서류마감 가까운 순 · 탭: '+Object.keys(tabs).join(', ')+' · 가장 급한 건 '+(min===0?'오늘 마감':'D-'+min), color:(min===0?'danger':(min<=3?'warn':'steel')), body:gbTable_(list), count:list.length, alert:min===0};
   });
   if(!secs.length) secs.push({id:'sec-gb-pod-none', tag:'POD', title:'해당하는 건 없음', sub:'마감 전 건이 없어요', color:'steel', body:gbTable_([]), count:0});
-  return secs.concat([
-    {id:'sec-gb-past', tag:'지남', title:'서류마감 지난 건 (최근 14일 ETD 이내)', sub:'이미 마감이 지난 건', color:'slate', body:gbTable_(g.past), count:g.past.length},
+  return [
+    {id:'sec-gb-past', tag:'지남', title:'서류마감 지남 (최근 14일 ETD 이내)', sub:'서류마감이 지났는데 아직 캔슬 표시가 없는 건 — 안 쓸 부킹이면 바로 선사에 캔슬 요청하세요', color:'danger', body:gbTable_(g.past), count:g.past.length}
+  ].concat(secs, [
     {id:'sec-gb-nodl', tag:'?', title:'서류마감일 없음', sub:'서류마감일 칸이 비었거나 날짜로 읽히지 않는 건', color:'brass', body:gbTable_(g.nodl), count:g.nodl.length},
     {id:'sec-gb-cx', tag:'캔슬', title:'캔슬 표시된 건', sub:'REMARK에 "캔슬"이 들어 있어 제외된 건', color:'slate', body:gbTable_(g.cx), count:g.cx.length}
   ]);
@@ -3588,10 +3590,10 @@ function renderGabookingTab(board, q){
   Object.keys(g).forEach(function(k){ g[k].sort(byDl); });
   g.past.reverse();
   var sections = (GB.view==='pod') ? gbPodSections_(g) : [
+    {id:'sec-gb-past', tag:'지남', title:'서류마감 지남 (최근 14일 ETD 이내)', sub:'서류마감이 지났는데 아직 캔슬 표시가 없는 건 — 안 쓸 부킹이면 바로 선사에 캔슬 요청하세요', color:'danger', body:gbTable_(g.past), count:g.past.length},
     {id:'sec-gb-d0', tag:'01', title:'D-DAY (오늘 마감)', sub:'서류마감이 오늘인 부킹 — 안 쓸 건이면 지금 선사에 캔슬하세요', color:'danger', body:gbTable_(g.d0), count:g.d0.length, alert:true},
     {id:'sec-gb-soon', tag:'02', title:'D-1 ~ D-3', sub:'영업일 기준 · 마감일이 주말이면 앞의 금요일로 계산 · 안 쓸 건이면 캔슬', color:'warn', body:gbTable_(g.soon), count:g.soon.length},
     {id:'sec-gb-later', tag:'03', title:'D-4 이상', sub:'서류마감까지 4영업일 이상 남은 건', color:'steel', body:gbTable_(g.later), count:g.later.length},
-    {id:'sec-gb-past', tag:'지남', title:'서류마감 지난 건 (최근 14일 ETD 이내)', sub:'이미 마감이 지난 건 — 터미널 지연 여부 확인용', color:'slate', body:gbTable_(g.past), count:g.past.length},
     {id:'sec-gb-nodl', tag:'?', title:'서류마감일 없음', sub:'서류마감일 칸이 비었거나 날짜로 읽히지 않는 건 — 시트에서 확인하세요', color:'brass', body:gbTable_(g.nodl), count:g.nodl.length},
     {id:'sec-gb-cx', tag:'캔슬', title:'캔슬 표시된 건', sub:'REMARK에 "캔슬"이 들어 있어 알림·D-day에서 제외된 건', color:'slate', body:gbTable_(g.cx), count:g.cx.length}
   ];
