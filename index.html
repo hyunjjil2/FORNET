@@ -1747,6 +1747,35 @@ function isImportRoute(rt){ return rt==='SEA_IMP_FCL' || rt==='SEA_IMP_LCL' || r
    AN·EDI(해상FCL만)·실화주신고(해상LCL·항공): 기준일 = ETA에서 2영업일 전(주말·공휴일 제외)
    입항안내: 기준일 = ETA 당일 / 지결·이체증·DO발행·화주청구: 기준일 = ETD 당일
    기준일이 오늘이거나 지난 건부터 "오늘 할 일(01)"에, 7일 이내로 다가온 건은 "앞으로 7일 내(02)"에 미리 보임. */
+/* [2026-12-11 현정님 요청] 비엘발행 단추 구분 — 02 LBP 발생 임박 / 03 도착일 임박: 임박일로부터 3영업일 전부터 띄움(그 날이 지나도 계속 표시).
+   LBP 임박일 = 출항일 + 첫 부과일(LBP_RULES "N일째"), 입금지연비용 선사(ONE·인터아시아)는 B/L 발행과 무관해 제외.
+   도착일 임박일 = ETA(PORT), 없으면 ETA(DOOR). 둘 다 해당하면 LBP 쪽(02)에 넣음. */
+var BL_URGENT_BIZ_DAYS = 3;
+function lbpChargeDate_(etdVal, firstDay){ var d = toDate(etdVal); if(!d) return null; var c = dayFloor(d); c.setDate(c.getDate()+firstDay); return c; }
+function lbpWarnStarted_(etdVal, firstDay){ var c = lbpChargeDate_(etdVal, firstDay); if(!c) return false; var w = businessDaysBefore_(c, BL_URGENT_BIZ_DAYS); return dayFloor(new Date()).getTime() >= w.getTime(); }
+var BL_URG_CACHE_ = {};   // 같은 건을 화면 그릴 때마다 다시 계산하지 않게(속도) — 날짜·선사·ETD·ETA가 같으면 재사용
+function blUrgencyOf_(s){
+  var ck = s.id+'|'+(s.carrier||'')+'|'+(s.etd||'')+'|'+(s.etaPort||'')+'|'+(s.etaDoor||'')+'|'+(s.mbl||'')+'|'+dayFloor(new Date()).getTime();
+  if(BL_URG_CACHE_.hasOwnProperty(ck)) return BL_URG_CACHE_[ck];
+  return (BL_URG_CACHE_[ck] = blUrgencyCalc_(s));
+}
+function blUrgencyCalc_(s){
+  var r = lbpRuleOf_(s.carrier, s);
+  if(r && r.kind!=='pay' && r.tiers && r.tiers.length && lbpWarnStarted_(s.etd, r.tiers[0].from)) return 'lbp';
+  var eta = toDate(s.etaPort || s.etaDoor);
+  if(eta){ var w = businessDaysBefore_(eta, BL_URGENT_BIZ_DAYS); if(dayFloor(new Date()).getTime() >= w.getTime()) return 'arr'; }
+  return null;
+}
+function blUrgentKeyDate_(s, urg){
+  if(urg==='lbp'){ var r = lbpRuleOf_(s.carrier, s); return lbpChargeDate_(s.etd, r.tiers[0].from); }
+  return toDate(s.etaPort || s.etaDoor);
+}
+function arrTagHtml_(x){
+  if(!x || x.type!=='blissue' || blUrgencyOf_(x.s)!=='arr') return '';
+  var eta = toDate(x.s.etaPort || x.s.etaDoor); if(!eta) return '';
+  var dd = getDday(eta), txt = dd>0 ? '도착 D-'+dd : (dd===0 ? '오늘 도착' : '도착 후 '+(-dd)+'일');
+  return '<span class="lbp-tag '+(dd>0?'lv0':'lv2')+' arr-tag" title="'+escapeHtml('ETA '+fmtDate(x.s.etaPort||x.s.etaDoor).date+' — 도착 3영업일 전부터 "도착일 임박"으로 표시')+'">'+escapeHtml(txt)+'</span>';
+}
 function businessDaysBefore_(d, n){
   if(!d) return null;
   var cur = dayFloor(d);
@@ -1789,7 +1818,7 @@ function feedTodayAll(){
   feedBilling().forEach(function(x){ out.push({type:'billing', s:x.s, item:x.item, aging:x.aging, sortKey:-(x.aging===null?-9999:x.aging)}); });
   feedDoorTracking().forEach(function(x){ out.push({type:'door', s:x.s, item:{key:'doorArrival', label:'도착 확인·정산 완료'}, dd:x.dd, sortKey:(x.dd===null?9999:x.dd)}); });
   feedDispatch().forEach(function(x){ out.push({type:'dispatch', s:x.s, item:{key:x.itemKey, label:'배차'}, dd:x.dd, field:'docCls', sortKey:(x.dd===null?9999:x.dd), holidayShift:x.holidayShift, holidayEffDate:x.holidayEffDate, holidayTitle:x.holidayTitle}); });
-  feedBlIssue().forEach(function(x){ out.push({type:'blissue', s:x.s, item:{key:x.item.key, label:x.item.label}, dd:x.dd, biz:x.biz, field:'etd', sortKey:x.dd, holding:x.holding, old:(x.biz>=BLISSUE_OLD_FROM_DAYS)}); });
+  feedBlIssue().forEach(function(x){ var urg = blUrgencyOf_(x.s); out.push({type:'blissue', s:x.s, item:{key:x.item.key, label:x.item.label}, dd:x.dd, biz:x.biz, field:'etd', sortKey:x.dd, holding:x.holding, urg:urg, old:(x.biz>=BLISSUE_OLD_FROM_DAYS && !urg)}); });   // LBP·도착 임박 건은 급한 건이라 "지난 건"으로 빼지 않음(단추 숫자에 셈)
   feedJigyeolAll().forEach(function(x){ if(x.dd===null || x.dd<=0) out.push({type:'jigyeol', s:x.s, item:{key:x.item.key, label:x.item.label}, dd:x.dd, field:'etd', sortKey:(x.dd===null?9999:x.dd), holidayShift:x.holidayShift, holidayEffDate:x.holidayEffDate, holidayTitle:x.holidayTitle}); });
   feedPreAlert().forEach(function(x){ out.push({type:'prealert', s:x.s, item:{key:x.itemKey, label:x.itemLabel}, dd:x.dd, field:'preAlertBase', sortKey:(x.dd===null?9999:x.dd), holidayShift:x.holidayShift, holidayEffDate:x.holidayEffDate, holidayTitle:x.holidayTitle, old:(x.dd!==null && x.dd<=-PREALERT_OLD_FROM_DAYS)}); });
   feedInsurance().forEach(function(x){ out.push({type:'insurance', s:x.s, item:{key:INSURANCE_ITEM_KEY, label:INSURANCE_ITEM_LABEL}, dd:x.dd, field:'docCls', sortKey:(x.dd===null?9999:x.dd), holidayShift:x.holidayShift, holidayEffDate:x.holidayEffDate, holidayTitle:x.holidayTitle, old:(x.dd!==null && x.dd<=-INSURANCE_OLD_FROM_DAYS)}); });
@@ -2360,7 +2389,7 @@ function goToSection(id){
    실제로 페이지를 새로고침하면 이 값도 초기화되어 다시 기본값으로 돌아감. */
 var sectionCollapsedOverride = {};
 /* 오늘 할 일 탭의 섹션(01·02·03 및 기한 지난 건 별도 섹션)은 업무구분 단추(전체 포함)를 누르면 항상 모두 펼쳐진 상태로 시작함 */
-var TODAY_TAB_SECTIONS = ['sec-today','sec-upcoming','sec-remaining','sec-prealert-old','sec-insurance-old','sec-freetime-old','sec-edi-old','sec-blissue-old'];
+var TODAY_TAB_SECTIONS = ['sec-today','sec-bl-lbp','sec-bl-arr','sec-upcoming','sec-remaining','sec-prealert-old','sec-insurance-old','sec-freetime-old','sec-edi-old','sec-blissue-old'];
 function defaultSectionCollapsed(id){ if(id.indexOf('sec-gb-')===0) return ['sec-gb-nodl','sec-gb-cx'].indexOf(id)>=0; if(TODAY_TAB_SECTIONS.indexOf(id)>=0) return false; return id!=='sec-today' && id!=='sec-search' && id!=='sec-booking-hold' && id!=='sec-bl-holding' && id!=='sec-cancelled' && id!=='sec-blissue-old' && id!=='sec-prealert-old' && id!=='sec-insurance-old' && id!=='sec-freetime-old' && id!=='sec-edi-old'; }
 function routePillHtml(s){
   var lcl = isLclRoute(s.routeType);
@@ -2724,8 +2753,8 @@ function lbpInfoOf_(x){
   if(!r || !r.tiers || !r.tiers.length) return null;
   var elapsed = -x.dd;                      // 출항 후 경과 달력일 (출항 전이면 음수)
   var first = r.tiers[0].from;
-  // 비용이 붙기 시작하는 날(first)의 하루 전이 "마지막 무료일" — 그날부터 LBP_WARN_BEFORE_DAYS일 전에 미리 띄움
-  if(elapsed < first - 1 - LBP_WARN_BEFORE_DAYS) return null;
+  // [2026-12-11] 비용이 붙기 시작하는 날의 3영업일 전부터 미리 띄움(비엘발행 단추 "02 LBP 발생 임박"과 같은 기준)
+  if(elapsed < first && !lbpWarnStarted_(x.s.etd, first)) return null;
   var level = 0, fee = '', next = null;
   for(var i=0;i<r.tiers.length;i++){
     if(elapsed >= r.tiers[i].from){ level = i+1; fee = r.tiers[i].fee||''; }
@@ -2763,7 +2792,7 @@ function typeItemCellHtml(x){
   if(!same && norm(it.label).indexOf(norm(tl))===0 && x.type!=='blissue' && x.type!=='etc' && x.type!=='prealert'){ tl = it.label; same = true; }
   if(x.type==='prealert'){ same = true; }   // 아래 알약 두 개가 단계를 보여주므로 항목 이름을 또 쓰지 않음
   return '<span class="ti-cell"><span class="type-tag '+x.type+'">'+tl+'</span>'+
-    '<span class="item-label">'+(same?'':escapeHtml(it.label))+(it.billing?'<span class="billing-tag">청구</span>':'')+holidayTagHtml(x)+blHoldTagHtml(x)+blBizTagHtml(x)+docSubHtml(x)+lbpTagHtml_(x)+'</span></span>';
+    '<span class="item-label">'+(same?'':escapeHtml(it.label))+(it.billing?'<span class="billing-tag">청구</span>':'')+holidayTagHtml(x)+blHoldTagHtml(x)+blBizTagHtml(x)+docSubHtml(x)+lbpTagHtml_(x)+arrTagHtml_(x)+'</span></span>';
 }
 function todayTable(list, sectionId, tableKey){
   tableKey = tableKey||'today';
@@ -2959,8 +2988,31 @@ function renderTodayTab(board, q){
     sections.push({id:'sec-unassigned', tag:'!', title:'루틴 미지정', sub:'업로드 시 루틴을 인식하지 못했거나, 아직 지정하지 않은 건 · "전체" 탭에서만 표시됨', color:'danger', alert:true, body:unassignedTable(unassigned), count:unassigned.length});
   }
   var today=feedToday().filter(function(x){return matchesSearch(x.s,q);});
-  var typeLbl = activeType==='ALL' ? '출항안내·청구대기·도착확인·프리타임·ISF·PRE-ALERT·보험·EDI·비엘발행·지결·기타 통합' : TYPE_LABEL[activeType]+(activeType==='blissue' ? ' (출항 D-DAY~D+'+(BLISSUE_OLD_FROM_DAYS-1)+'일 — D+'+BLISSUE_OLD_FROM_DAYS+'일 이상은 아래 별도 섹션 · 주말·공휴일은 세지 않음)' : (activeType==='prealert' ? ' (기준일=ETD 하루 전 당일~'+(PREALERT_OLD_FROM_DAYS-1)+'일 경과 — '+PREALERT_OLD_FROM_DAYS+'일 이상은 아래 별도 섹션)' : ''));
+  // [2026-12-11] 비엘발행 단추: 01 오늘 할 일 / 02 LBP 발생 임박 / 03 도착일 임박 / 04 출항 D+3 이상 / 05 그 외 — 02·03으로 옮긴 건은 다른 섹션에서 뺌
+  var blLbp = null, blArr = null, blMoved = {}, blRemAll = null;
+  if(activeType==='blissue'){
+    // (속도) 전체 피드를 다시 돌리지 않고 비엘발행 피드만 — feedTodayAll의 비엘발행 항목과 같은 모양으로 만듦
+    blRemAll = feedRemaining();
+    var blPool = feedBlIssue().map(function(x){ var urg = blUrgencyOf_(x.s); return {type:'blissue', s:x.s, item:{key:x.item.key, label:x.item.label}, dd:x.dd, biz:x.biz, field:'etd', sortKey:x.dd, holding:x.holding, urg:urg, old:(x.biz>=BLISSUE_OLD_FROM_DAYS && !urg)}; })
+      .filter(function(x){ return matchesSearch(x.s,q); })
+      .concat(blRemAll.filter(function(x){ return matchesSearch(x.s,q); }));
+    blLbp = []; blArr = [];
+    blPool.forEach(function(x){
+      var u = x.urg!==undefined ? x.urg : blUrgencyOf_(x.s);
+      if(u==='lbp' && !x.remaining){ blLbp.push(x); blMoved[x.s.id] = 1; }
+      else if(u==='arr'){ blArr.push(x); blMoved[x.s.id] = 1; }
+    });
+    var kd = function(x, u){ var d = blUrgentKeyDate_(x.s, u); return d ? d.getTime() : 9e15; };
+    blLbp.sort(function(a,b){ return kd(a,'lbp')-kd(b,'lbp'); });
+    blArr.sort(function(a,b){ return kd(a,'arr')-kd(b,'arr'); });
+    today = today.filter(function(x){ return !blMoved[x.s.id]; });
+  }
+  var typeLbl = activeType==='ALL' ? '출항안내·청구대기·도착확인·프리타임·ISF·PRE-ALERT·보험·EDI·비엘발행·지결·기타 통합' : TYPE_LABEL[activeType]+(activeType==='blissue' ? ' (출항 D-DAY~D+'+(BLISSUE_OLD_FROM_DAYS-1)+'일 — LBP·도착 임박 건은 02·03, D+'+BLISSUE_OLD_FROM_DAYS+'일 이상은 04 · 주말·공휴일은 세지 않음)' : (activeType==='prealert' ? ' (기준일=ETD 하루 전 당일~'+(PREALERT_OLD_FROM_DAYS-1)+'일 경과 — '+PREALERT_OLD_FROM_DAYS+'일 이상은 아래 별도 섹션)' : ''));
   sections.push({id:'sec-today', tag:'01', title:'오늘 할 일', sub:typeLbl+' · 체크박스로 여러 건을 한 번에 선택해 일괄 완료 처리 가능', color:'steel', body:todayTable(today,'sec-today'), count:today.length, bulk:{items:today.map(function(x){return {id:x.s.id,item:x.item.key,managementNo:x.s.managementNo};})}});
+  if(blLbp){
+    sections.push({id:'sec-bl-lbp', tag:'02', title:'LBP 발생 임박 건', sub:'선사 LBP가 붙기 시작하는 날(출항일+N일째)의 '+BL_URGENT_BIZ_DAYS+'영업일 전부터 표시 · 이미 부과 중인 건 포함 · 부과일이 가까운 건이 위 · 입금지연비용 선사(ONE·인터아시아)는 제외', color:'rose', body:todayTable(blLbp,'sec-bl-lbp'), count:blLbp.length, bulk:{items:blLbp.map(function(x){return {id:x.s.id,item:x.item.key,managementNo:x.s.managementNo};})}});
+    sections.push({id:'sec-bl-arr', tag:'03', title:'도착일 임박 건', sub:'ETA(PORT, 없으면 DOOR)의 '+BL_URGENT_BIZ_DAYS+'영업일 전부터 표시 · 이미 도착한 건 포함 · 도착이 가까운 건이 위 · LBP 임박에도 해당하면 02에만 표시', color:'warn', body:todayTable(blArr,'sec-bl-arr'), count:blArr.length, bulk:{items:blArr.map(function(x){return {id:x.s.id,item:x.item.key,managementNo:x.s.managementNo};})}});
+  }
   // 출항안내·서류마감·도착확인·ISF는 기한 전엔 "오늘 할 일"에 아예 안 보이므로, 앞으로 지정 기간
   // 내로 다가온 것만 따로 모아 미리 준비할 수 있게 보여줌 — 청구대기·배차는 원래 기한과
   // 무관하게 항상 전체가 보이는 방식이라 이 섹션의 대상이 아님(그 타입 필터가 선택되면
@@ -2993,11 +3045,11 @@ function renderTodayTab(board, q){
   }
   // 비엘발행: 출항 D+1일은 위 "오늘 할 일"에, D+2일 이상 지난 건은 이 별도 섹션에 모아서 보여줌.
   if(activeType==='ALL' || activeType==='blissue'){
-    var blOld = feedBlIssueOld().filter(function(x){return matchesSearch(x.s,q);});
+    var blOld = feedBlIssueOld().filter(function(x){return matchesSearch(x.s,q) && !blMoved[x.s.id];});
     sections.push({id:'sec-blissue-old', tag:nextTag_(), title:'출항 D+'+BLISSUE_OLD_FROM_DAYS+'일 이상 지난 건 (비엘발행)', sub:'출항일(ETD)로부터 '+BLISSUE_OLD_FROM_DAYS+'일(주말·공휴일 제외 영업일 기준) 이상 지났는데 비엘이 아직 최종 발행되지 않은 건 · 오래된 건이 맨 위 · 비엘홀딩중인 건은 "비엘홀딩중" 표시', color:'brass', body:todayTable(blOld,'sec-blissue-old'), count:blOld.length, bulk:{items:blOld.map(function(x){return {id:x.s.id,item:x.item.key,managementNo:x.s.managementNo};})}});
   }
   // [03] 그 외 전체 — 01·02(및 기한 지난 건 섹션)에 해당하지 않는 모든 대기 건(기준일이 아직 많이 남은 건 등)
-  var rem = feedRemaining().filter(function(x){return matchesSearch(x.s,q);});
+  var rem = ((activeType==='blissue' && blRemAll) ? blRemAll : feedRemaining()).filter(function(x){return matchesSearch(x.s,q) && !(activeType==='blissue' && blMoved[x.s.id]);});
   var remLbl = activeType==='ALL' ? '모든 업무구분' : TYPE_LABEL[activeType];
   sections.push({id:'sec-remaining', tag:nextTag_(), title:'그 외 전체 (기준일이 아직 남은 건)', sub:remLbl+' 중 위 섹션에 해당하지 않는 모든 대기 건 · 기준일이 가까운 건이 위 · 기준일이 되면 자동으로 "오늘 할 일"로 넘어감', color:'slate', body:todayTable(rem,'sec-remaining','remaining'), count:rem.length, bulk:{items:rem.map(function(x){return {id:x.s.id,item:x.item.key,managementNo:x.s.managementNo};})}});
   renderSections(board, sections);
@@ -5980,10 +6032,11 @@ function buildLetterNoticeText_(items){
     var depTxt = etdD ? noticeDate_(etdD, false) : '-';
     if(lab==='ATD' && it.atdMs){ var ad = new Date(it.atdMs); depTxt = noticeDate_(ad, false)+' '+String(ad.getHours()).padStart(2,'0')+':'+String(ad.getMinutes()).padStart(2,'0'); }
     return letterHeadOf_(kind, letterSubjOf_(groups[v]))+'\n\n'+v+'\n'+lab+': '+depTxt+'\nETA: '+noticeDate_(eta, false, etaRef);
-  }).join('\n\n');
+  }).join('\n\n')+(function(){ var l = depLbpNotes_(items); return l.lines.length ? '\n\n'+l.lines.join('\n') : ''; })();
 }
 function buildNoticeText_(items){
   if(items.length && depNoticeStyleOf_(items[0].s)==='letter') return buildLetterNoticeText_(items);
+  var lbp = depLbpNotes_(items), lbpTail = lbp.lines.length ? '\n\n'+lbp.lines.join('\n') : '';
   var groups = {}, order = [];
   items.forEach(function(it){
     var v = vesselFullOf_(it.s) || '(모선 미입력)';
@@ -6009,11 +6062,16 @@ function buildNoticeText_(items){
       // 터미널 스케줄로 지연·출항 완료가 확인된 건은 ETD 자리에 터미널 출항일(대시보드 ETD는 그대로 둠)
       var etdTxt = m.termDep ? noticeDate_(new Date(m.termDep), false) : noticeDate_(m.s.etd,true);
       var etaRef = m.termDep ? new Date(m.termDep).getFullYear() : noticeEtaYear_(m.s);
-      return m.pos.join('_')+' / '+(String(m.s.hbl||'').trim()||'-')+' / '+noticePodOf_(m.s)+' / '+lab+' : '+etdTxt+'-'+noticeDate_(eta,false,etaRef)+(note?(' ('+note+')'):'');
+      return m.pos.join('_')+' / '+(String(m.s.hbl||'').trim()||'-')+' / '+noticePodOf_(m.s)+' / '+lab+' : '+etdTxt+'-'+noticeDate_(eta,false,etaRef)+(note?(' ('+note+')'):'')+(lbp.ids[m.s.id] ? ' **' : '');
     });
     return v+'\n'+lines.join('\n');
   });
-  return '출항 안내 드립니다.\n\n'+blocks.join('\n\n');
+  return '출항 안내 드립니다.\n\n'+blocks.join('\n\n')+lbpTail;
+}
+/* [2026-12-11 현정님 요청] 출항 안내문에도 LBP 선사 건이 있으면 비엘 미발행 안내문과 같은 별주(** LBP 안내 — …)를 끝에 붙임.
+   경과일 기준은 터미널로 실제 출항일이 잡혔으면 그 날, 아니면 대시보드 ETD. 아직 출항 전인 건은 "출항 전"으로 적음. */
+function depLbpNotes_(items){
+  return blLbpNotes_(items.map(function(it){ var ms = it.termDep || it.atdMs || null; return {s:it.s, lbpBase:(ms ? new Date(ms).toISOString() : null)}; }));   // 숫자(ms)를 그대로 넘기면 엑셀 날짜 숫자로 읽히므로 ISO 글자로
 }
 /* ===== 비엘 미발행 안내문 (비엘발행 업무구분 단추) — 2026-11-19 현정님 요청 =====
    후보: 비엘발행 단추의 02(출항 D+3일 이상 지난 건) = 기본으로 목록·체크, 01(출항 D+0~2일)은 "01도 보기"로 넣었다 뺐다.
@@ -6023,7 +6081,7 @@ function blNoticeCandidates_(){
   var seen = {}, recent = [], old = [];
   feedTodayAll().forEach(function(x){
     if(x.type!=='blissue' || seen[x.s.id]) return;
-    seen[x.s.id] = true; (x.old ? old : recent).push(x.s);
+    seen[x.s.id] = true; ((x.biz>=BLISSUE_OLD_FROM_DAYS) ? old : recent).push(x.s);   // LBP·도착 임박이라 old에서 빠진 건도 출항 D+3 이상이면 기본(02)에 넣음
   });
   return {recent:recent, old:old};
 }
@@ -6032,19 +6090,22 @@ function blNoticeBlNo_(s){ return String(s.hbl||'').trim() || String(s.mbl||'').
 /* 비엘 미발행 안내문 끝에 붙는 선사 LBP 별주(**) — LBP_RULES에서 kind가 'lbp'인 선사만(입금지연비용 선사는 제외).
    선사별로 한 줄: 부과 단계 + 건별 현재 상태(출항 후 며칠째, 부과 중이면 금액, 아직이면 며칠 후부터). */
 function blLbpNotes_(items){
-  var groups = {}, order = [], ids = {};
+  var groups = {}, order = [], ids = {}, seenBl = {};
   items.forEach(function(it){
     var s = it.s, r = lbpRuleOf_(s.carrier, s);
     if(!r || r.kind==='pay' || !r.tiers || !r.tiers.length) return;
+    var gid = String(s.hbl||'').trim() || s.id; ids[s.id] = true; if(seenBl[gid]) return; seenBl[gid] = 1;   // 같은 B/L(PO 여러 줄)은 별주에 한 번만(줄 끝 ** 표시는 모두)
     var key = String(r.tiers.map(function(t){ return t.from+':'+t.fee; }).join('|'));
     if(!groups[key]){ groups[key] = {r:r, names:[], rows:[]}; order.push(key); }
     var g = groups[key], nm = String(s.carrier||'').trim() || r.carrier;
     if(g.names.indexOf(nm)<0) g.names.push(nm);
-    var dd = getDday(s.etd), st = '';
+    // 기준일: 출항 안내문에서 터미널로 실제 출항일이 잡힌 건은 그 날(it.lbpBase), 그 외는 대시보드 ETD
+    var dd = getDday(it.lbpBase || s.etd), st = '';
     if(dd!==null){
       var el = -dd, lv = 0, fee = '';
       r.tiers.forEach(function(t){ if(el >= t.from){ lv++; fee = t.fee||''; } });
-      st = '출항 후 '+el+'일째 · '+(lv>0 ? ((fee?fee+' ':'')+'부과 중') : ((r.tiers[0].from-el)+'일 후부터 '+(r.tiers[0].fee||'부과')));
+      if(el < 0) st = '출항 전';   // 출항 안내문의 02(아직 출항 전) 건
+      else st = (el===0 ? '출항 당일' : '출항 후 '+el+'일째')+' · '+(lv>0 ? ((fee?fee+' ':'')+'부과 중') : ((r.tiers[0].from-el)+'일 후부터 '+(r.tiers[0].fee||'부과')));
     }
     g.rows.push('BL# '+blNoticeBlNo_(s)+(st?': '+st:''));
     ids[s.id] = true;
