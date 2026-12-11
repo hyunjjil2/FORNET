@@ -3280,15 +3280,31 @@ function feedCancelled(){
       return String(b.managementNo||'').localeCompare(String(a.managementNo||''));
     });
 }
-var CANCEL_GRID = 'grid-template-columns:132px minmax(130px,1.2fr) minmax(150px,.9fr) minmax(74px,.6fr) minmax(var(--w-lb,140px),1fr) minmax(var(--w-hb,140px),1fr) minmax(var(--w-mb,140px),1fr) minmax(100px,1fr) 128px minmax(110px,1.2fr) 84px;min-width:calc(1000px + var(--w-lb,140px) + var(--w-hb,140px) + var(--w-mb,140px));';
+var CANCEL_GRID = 'grid-template-columns:26px 132px minmax(130px,1.2fr) minmax(150px,.9fr) minmax(74px,.6fr) minmax(var(--w-lb,140px),1fr) minmax(var(--w-hb,140px),1fr) minmax(var(--w-mb,140px),1fr) minmax(100px,1fr) 128px minmax(110px,1.2fr) 84px;min-width:calc(1026px + var(--w-lb,140px) + var(--w-hb,140px) + var(--w-mb,140px));';
+/* [2026-12-10 현정님 요청] 캔슬 탭 일괄 복구 — 건마다 맨 앞 체크박스 + 위쪽 "선택 건 일괄 복구" 단추.
+   선택은 cancelSel(관리번호 id → true)에 따로 둠(오늘 할 일 일괄 선택과 섞이지 않게). 20초 자동 새로고침에도 선택 유지, 목록에서 사라진 건은 자동으로 빠짐. */
+var cancelSel = {};
+var cancelLastIdx = null;
+function cancelBarHtml_(list){
+  var n = list.filter(function(s){ return cancelSel[s.id]; }).length;
+  return '<div class="bulk-bar cx-bar">'+
+    '<label><input type="checkbox" id="cxAll" '+(list.length && n===list.length?'checked':'')+(list.length?'':' disabled')+'> 전체 선택</label>'+
+    '<span><span class="bulk-count mono" id="cxCount">'+n+'</span>건 선택됨</span>'+
+    '<button class="btn btn-sm btn-primary" id="cxRestoreBtn" '+(n?'':'disabled')+' title="선택한 건의 캔슬을 풀고 진행중으로 되돌립니다(오늘 할 일에 다시 나타남)">선택 건 일괄 복구</button>'+
+    '<span style="color:var(--ink-soft);">Shift를 누르고 체크하면 사이 건이 한 번에 선택돼요</span>'+
+    '</div>';
+}
 function cancelledTable(list){
   if(list.length===0) return '<div class="trow empty">캔슬한 건이 없습니다</div>';
-  var head = '<div class="trow head bl-hold-row" style="'+CANCEL_GRID+'">'+
-    '<span>관리번호</span><span>거래처명</span><span>루틴</span><span>담당자</span>'+
+  var live = {}; list.forEach(function(s){ live[s.id] = 1; });
+  Object.keys(cancelSel).forEach(function(id){ if(!live[id]) delete cancelSel[id]; });
+  var head = cancelBarHtml_(list)+'<div class="trow head bl-hold-row" style="'+CANCEL_GRID+'">'+
+    '<span></span><span>관리번호</span><span>거래처명</span><span>루틴</span><span>담당자</span>'+
     '<span>Line Booking No</span><span>House B/L No</span><span>Master B/L No</span><span>VESSEL / 항차</span><span style="text-align:center;">ETD</span><span>비고</span><span></span></div>';
   return head + list.map(function(s){
     var etdFmt = fmtDate(s.etd);
     return '<div class="trow bl-hold-row cancel-row" style="'+CANCEL_GRID+'">'+
+      '<input type="checkbox" class="select-cb cx-cb" data-cx-id="'+escapeHtml(s.id)+'" '+(cancelSel[s.id]?'checked':'')+' title="일괄 복구할 건 선택">'+
       '<span class="mgmtno mono">'+escapeHtml(s.managementNo||s.id)+'</span>'+
       '<button class="client-name" data-act="edit" data-id="'+escapeHtml(s.id)+'" title="'+escapeHtml(s.client||'')+'">'+escapeHtml(s.client||'-')+'</button>'+
       routePillHtml(s)+
@@ -3310,7 +3326,7 @@ function renderCancelledTab(board, q){
     sections.push({id:'sec-search', tag:'Q', title:'검색 결과', sub:'관리번호(FILE No) · Line Booking No · House B/L No · Master B/L No · PO No · 비고 · 거래처 · 담당자 — 상태(완료·캔슬 포함) 전체에서 검색'+clientFilterNote(), color:'teal', body:searchResultTable(results), count:results.length});
   } else {
     var list = feedCancelled();
-    sections.push({id:'sec-cancelled', tag:'캔슬', title:'캔슬한 건', sub:'캔슬로 바꿔 둔 건 모음 · 잘못 캔슬했다면 오른쪽 "복구"를 누르세요 — 진행중으로 돌아가 오늘 할 일에 다시 나타납니다 · 거래처·담당자 걸러보기 적용 · 출항일 최근 순'+clientFilterNote(), color:'slate', body:cancelledTable(list), count:list.length});
+    sections.push({id:'sec-cancelled', tag:'캔슬', title:'캔슬한 건', sub:'캔슬로 바꿔 둔 건 모음 · 잘못 캔슬했다면 오른쪽 "복구"를 누르세요(여러 건은 앞 체크박스로 골라 "선택 건 일괄 복구") — 진행중으로 돌아가 오늘 할 일에 다시 나타납니다 · 거래처·담당자 걸러보기 적용 · 출항일 최근 순'+clientFilterNote(), color:'slate', body:cancelledTable(list), count:list.length});
   }
   renderSections(board, sections);
 }
@@ -3324,6 +3340,51 @@ function uncancelShipment(id){
   apiPost({action:'upsertOne', id: s.managementNo, data: {'캔슬': false}})
     .then(function(){ noteSaveDone(id); toast('"'+(s.managementNo||id)+'" 건을 복구했습니다. 진행중으로 돌아갔어요.'); })
     .catch(function(e){ noteSaveFail(id); s.cancelled = prev; renderAll(); toast('복구 실패: '+e.message, {err:true}); });
+}
+/* 선택 건 일괄 복구 — bulkCancel과 같은 방식: 화면에 먼저 반영, 저장은 한 건씩 차례로(Code.gs 그대로) */
+async function bulkUncancel(){
+  var ids = Object.keys(cancelSel).filter(function(id){ return byId[id] && byId[id].cancelled; });
+  if(!ids.length) return;
+  var names = ids.slice(0,5).map(function(id){ return byId[id].managementNo||id; }).join(', ')+(ids.length>5?' 외 '+(ids.length-5)+'건':'');
+  if(!confirm('선택한 '+ids.length+'건의 캔슬을 풀고 진행중으로 되돌릴까요?\n'+names)) return;
+  ids.forEach(function(id){ var s = byId[id]; s.cancelled = false; noteSaveStart(id, s); });
+  cancelSel = {}; cancelLastIdx = null;
+  renderAll();
+  toast(ids.length+'건 복구 저장 중… (화면에는 이미 반영됐어요)');
+  var ok = 0, failed = [];
+  for(var i=0; i<ids.length; i++){
+    var id = ids[i], s = byId[id];
+    try{ await apiPost({action:'upsertOne', id: s.managementNo, data: {'캔슬': false}}); noteSaveDone(id); ok++; }
+    catch(e){ noteSaveFail(id); s.cancelled = true; failed.push(s.managementNo||id); }
+  }
+  if(failed.length){ renderAll(); toast(ok+'건 복구 완료, '+failed.length+'건 실패: '+failed.slice(0,5).join(', ')+' — 다시 시도해 주세요.', {err:true}); }
+  else toast(ok+'건을 복구했습니다. 진행중으로 돌아가 오늘 할 일에 다시 나타나요.');
+}
+function wireCancelSelect_(){
+  var cbs = Array.prototype.slice.call(document.querySelectorAll('.cx-cb'));
+  if(!cbs.length) return;
+  function refresh(){
+    var n = cbs.filter(function(c){ return c.checked; }).length;
+    var cnt = document.getElementById('cxCount'); if(cnt) cnt.textContent = n;
+    var b = document.getElementById('cxRestoreBtn'); if(b) b.disabled = !n;
+    var all = document.getElementById('cxAll'); if(all){ all.checked = n===cbs.length; all.indeterminate = n>0 && n<cbs.length; }
+  }
+  cbs.forEach(function(cb, idx){
+    if(cb.dataset.wired) return; cb.dataset.wired = '1';
+    cb.addEventListener('click', function(ev){
+      if(ev.shiftKey && cancelLastIdx!==null && cancelLastIdx!==idx){
+        var a = Math.min(cancelLastIdx, idx), b = Math.max(cancelLastIdx, idx);
+        for(var i=a;i<=b;i++){ cbs[i].checked = cb.checked; if(cb.checked) cancelSel[cbs[i].dataset.cxId] = true; else delete cancelSel[cbs[i].dataset.cxId]; }
+      }
+      cancelLastIdx = idx;
+    });
+    cb.addEventListener('change', function(){ if(cb.checked) cancelSel[cb.dataset.cxId] = true; else delete cancelSel[cb.dataset.cxId]; refresh(); });
+  });
+  var all = document.getElementById('cxAll');
+  if(all && !all.dataset.wired){ all.dataset.wired = '1'; all.addEventListener('change', function(){ cbs.forEach(function(c){ c.checked = all.checked; if(all.checked) cancelSel[c.dataset.cxId] = true; else delete cancelSel[c.dataset.cxId]; }); refresh(); }); }
+  var btn = document.getElementById('cxRestoreBtn');
+  if(btn && !btn.dataset.wired){ btn.dataset.wired = '1'; btn.addEventListener('click', bulkUncancel); }
+  refresh();
 }
 function renderBlHoldingTab(board, q){
   var sections=[];
@@ -4146,6 +4207,7 @@ function wireBoardEvents(){
       clearClientFilter(); setMgrSel_({}); refreshClientBox_(); refreshMgrFilter_(); renderAll();
     });
   });
+  wireCancelSelect_();
   document.querySelectorAll('[data-act="uncancel"]').forEach(function(btn){
     if(btn.dataset.wired) return; btn.dataset.wired='1';
     btn.addEventListener('click', function(){
