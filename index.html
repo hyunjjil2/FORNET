@@ -492,7 +492,7 @@ img{max-width:100%;}
 .bulk-cancel-btn{color:var(--danger); border-color:var(--danger); background:var(--surface);}
 .bulk-cancel-btn:hover:not(:disabled){background:color-mix(in srgb, var(--danger) 8%, var(--surface));}
 .nt-done-note{padding:8px 2px 2px;font-size:12px;color:var(--ink-soft);}
-.modal.ntwide .nt-row.bl-row{grid-template-columns:24px 110px minmax(220px,1.4fr) minmax(180px,1.2fr) 140px;}
+.modal.ntwide .nt-row.bl-row{grid-template-columns:24px 110px minmax(150px,1fr) minmax(200px,1.3fr) minmax(170px,1.1fr) 140px;}
 .nt-upl{display:inline-flex; align-items:center; gap:5px; font-size:12.5px; cursor:pointer; white-space:nowrap;}
 .nt-up{display:inline-block; margin-top:2px; font-size:10.5px; padding:1px 6px; border-radius:8px; background:var(--surface-2); color:var(--ink-soft); font-family:inherit;}
 #ntOut{width:100%; min-height:200px; border:1px solid var(--line-strong); border-radius:2px; padding:10px; background:var(--surface); color:var(--ink); font:13px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; resize:vertical; margin-top:12px;}
@@ -593,6 +593,7 @@ details.help[open] summary:before{content:"–";}
 .modal.wide.ntwide{max-width:1320px;}
 .modal.ntwide .nt-row{grid-template-columns:24px 92px minmax(300px,1.9fr) minmax(150px,1fr) 118px minmax(190px,1.2fr);}
 .modal.ntwide .nt-row.head{align-items:end;}
+.modal.ntwide .nt-row.dep-row{grid-template-columns:24px 92px minmax(120px,.75fr) minmax(260px,1.7fr) minmax(140px,.9fr) 118px minmax(180px,1.1fr);}
 .modal.mcwide{max-width:860px;}
 .modal.mcwide .modal-body{max-height:82vh;}
 .mc-grid, .checklist-item.mc-grid{display:grid; grid-template-columns:minmax(0,1fr) repeat(6,84px); column-gap:0; align-items:center; padding-left:6px; padding-right:6px;}
@@ -2228,7 +2229,7 @@ function renderTypeChips(){
     var nb = document.getElementById('noticeBtn'), nd = document.getElementById('noticeDocBtn'), nbl = document.getElementById('noticeBlBtn'), nh = document.getElementById('noticeBarHint');
     if(nb) nb.hidden = (activeType!=='duesoon'); if(nd) nd.hidden = (activeType!=='docCls'); if(nbl) nbl.hidden = (activeType!=='blissue');
     var tb = document.getElementById('termBar'); if(tb) tb.innerHTML = (activeType==='duesoon' && !ntBar.hidden) ? termBarHtml_() : '';
-    if(nh) nh.textContent = activeType==='blissue' ? '비엘 미발행 건(기본 02: 출항 D+3일 이상 지난 건, 01은 선택해서 추가)으로 화주에게 발행 여부를 묻는 안내문을 만들어요' : activeType==='docCls' ? '지금 목록의 서류마감 건(오늘 할 일 + 앞으로 7일 내)으로 화주에게 보낼 안내문을 만들어요 · 면장을 아직 안 체크한 건은 "면장 필요"로 자동 표시' : '지금 목록의 출항안내 건(오늘 할 일 + 앞으로 7일 내)으로 화주에게 보낼 안내문을 만들어요';
+    if(nh) nh.textContent = activeType==='blissue' ? '비엘 미발행 건(기본: 출항 D+3일 이상 지난 건 + 도착일 임박 건, 그 외 01은 선택해서 추가 · 풍산 도착일 임박 건은 따로 "도착 임박" 문구)으로 화주에게 발행 여부를 묻는 안내문을 만들어요' : activeType==='docCls' ? '지금 목록의 서류마감 건(오늘 할 일 + 앞으로 7일 내)으로 화주에게 보낼 안내문을 만들어요 · 면장을 아직 안 체크한 건은 "면장 필요"로 자동 표시' : '지금 목록의 출항안내 건(오늘 할 일 + 앞으로 7일 내)으로 화주에게 보낼 안내문을 만들어요';
   }
   var rowImp = document.getElementById('typeChipRowImp');
   row.className = 'chip-row'; if(rowImp) rowImp.className = 'chip-row chip-row-imp';
@@ -2706,6 +2707,8 @@ var LBP_RULES = [
   {carrier:'에버그린',    tiers:[{from:30, fee:'USD 100'}]},
   {carrier:'ONE',        kind:'pay', tiers:[{from:8, fee:''}]},                                         // 출항일 기준 7일 이내 이체·정산 시 미발생
   {carrier:'원라인',      kind:'pay', tiers:[{from:8, fee:''}]},
+  {carrier:'MAERSK',     kind:'pay', tiers:[{from:8, fee:'USD 50'},{from:15, fee:'USD 100'}]},   // [12-14 표] 운임 지불 지연 LPF: 1~7일 FREE, 8~14일 $50, 15~21일 $100
+  {carrier:'머스크',      kind:'pay', tiers:[{from:8, fee:'USD 50'},{from:15, fee:'USD 100'}]},
   {carrier:'INTERASIA',  kind:'pay', tiers:[{from:21, fee:'USD 100'},{from:29, fee:'USD 400'}]},
   {carrier:'인터아시아',  kind:'pay', tiers:[{from:21, fee:'USD 100'},{from:29, fee:'USD 400'}]},
   /* [2026-12-03 현정님 전달] 에미레이츠(ESL): ON-BOARD DATE 기준 14일 초과 USD 100, 21일 초과 USD 200, 28일 초과 USD 300,
@@ -6081,7 +6084,7 @@ function blNoticeCandidates_(){
   var seen = {}, recent = [], old = [];
   feedTodayAll().forEach(function(x){
     if(x.type!=='blissue' || seen[x.s.id]) return;
-    seen[x.s.id] = true; ((x.biz>=BLISSUE_OLD_FROM_DAYS) ? old : recent).push(x.s);   // LBP·도착 임박이라 old에서 빠진 건도 출항 D+3 이상이면 기본(02)에 넣음
+    seen[x.s.id] = true; ((x.biz>=BLISSUE_OLD_FROM_DAYS || blArrImminent_(x.s)) ? old : recent).push(x.s);   // LBP·도착 임박이라 old에서 빠진 건도 출항 D+3 이상이면 기본(02)에 넣음 + 도착일 임박 건은 출항 직후라도 기본 포함(12-14)
   });
   return {recent:recent, old:old};
 }
@@ -6116,22 +6119,42 @@ function blLbpNotes_(items){
   });
   return {ids:ids, lines:lines};
 }
-function buildBlNoticeText_(items){
-  if(!items.length) return '';
-  var lbp = blLbpNotes_(items), lbpTail = lbp.lines.length ? '\n\n'+lbp.lines.join('\n') : '';
-  var tsOf = function(it){ var d = toDate(it.s.etd); return d ? d.getTime() : 9e15; };
-  items = items.slice().sort(function(a,b){ return tsOf(a)-tsOf(b); });
-  if(!blNoticeIsList_(items[0].s)){
-    var nos = [];
-    items.forEach(function(it){ var n = blNoticeBlNo_(it.s); if(nos.indexOf(n)<0) nos.push(n); });
-    // [2026-12-01 현정님 요청] B/L 건별로 따로 한 덩어리씩(출항 안내문처럼) — 두 줄 문구, 건 사이 빈 줄
-    // (12-02~03판이 12-01판 이전 파일에서 이어 만들어져 이 변경이 빠졌던 것을 12-03에 다시 넣음)
-    return nos.map(function(n){ return '표제 건(BL# '+n+') B/L 아직 발행 전이어서, 아직 발행 홀딩 중이실지 확인 차 여쭙습니다.\n발행 일정이 정해지면 추후 발행요청 부탁 드리겠습니다.'; }).join('\n\n')+lbpTail;
-  }
-  // S112(풍산 울산): 모선별 묶음 + "PO / House B/L / 도착지 / ETD-ETA : …" — 이미 출항했으면 ATD, 도착까지 끝났으면 ATA
+/* [2026-12-15 현정님 요청] 비엘 미발행 안내문을 비엘발행 단추 칸(기준)마다 다르게:
+   02 LBP 발생 임박 → 부과 날짜·금액을 앞에 / 03 도착일 임박 → 도착일 + SUR FEE / 04 출항 D+3 이상 → 홀딩 여부 확인(기존 문구) / 01 최근 출항 → B/L 타입 요청.
+   여러 칸 건을 한 번에 보내면 급한 순서(02 → 03 → 04 → 01)로 묶어 빈 줄로 이어 붙임. 02 건은 본문에 LBP 내용이 있어 끝 별주(**)에서 뺌. */
+var BL_SEC_ORDER = ['lbp','arr','old','recent'];
+var BL_SEC_LABEL = {lbp:'02 LBP 임박', arr:'03 도착 임박', old:'04 D+3 이상', recent:'01 최근 출항'};
+function blSectionOf_(s){
+  var u = blUrgencyOf_(s);
+  if(u==='lbp') return 'lbp';
+  if(u==='arr' || blArrImminent_(s)) return 'arr';
+  var b = bizAgingSince(s.etd);
+  return (b!==null && b>=BLISSUE_OLD_FROM_DAYS) ? 'old' : 'recent';
+}
+/* LBP 지금 상태: 첫 부과일·금액, 부과 중이면 현재 금액과 다음 단계 */
+function blLbpStatus_(s){
+  var r = lbpRuleOf_(s.carrier, s); if(!r || !r.tiers || !r.tiers.length) return null;
+  var dd = getDday(s.etd); if(dd===null) return null;
+  var el = -dd, cur = null, next = null;
+  r.tiers.forEach(function(t){ if(el >= t.from) cur = t; else if(!next) next = t; });
+  var md = function(t){ var d = lbpChargeDate_(s.etd, t.from); return d ? (d.getMonth()+1)+'/'+d.getDate() : '-'; };
+  return {carrier:(String(s.carrier||'').trim() || r.carrier), first:r.tiers[0], firstMd:md(r.tiers[0]), charged:!!cur, cur:cur, next:next, nextMd:(next?md(next):''), md:md};
+}
+function blLbpSentence_(s, no){
+  var st = blLbpStatus_(s);
+  if(!st) return '표제 건(BL# '+no+') B/L 아직 발행 전이어서, 아직 발행 홀딩 중이실지 확인 차 여쭙습니다.\n발행 일정이 정해지면 추후 발행요청 부탁 드리겠습니다.';
+  if(!st.charged) return '표제 건(BL# '+no+') B/L 아직 발행 전이어서 안내 드립니다.\n선사('+st.carrier+') 규정상 '+st.firstMd+'(출항 후 '+st.first.from+'일째)부터 B/L 미발행 시 LBP '+(st.first.fee||'비용')+'이 부과되오니,\n그 전에 발행요청 부탁 드립니다.';
+  return '표제 건(BL# '+no+') B/L 미발행으로 선사('+st.carrier+') LBP가 '+st.firstMd+'부터 부과 중입니다(현재 '+(st.cur.fee||'부과')+(st.next?', '+st.nextMd+'부터 '+(st.next.fee||'다음 단계'):'')+').\n발행 일정 확인 부탁 드립니다.';
+}
+function blLbpSuffix_(s){
+  var st = blLbpStatus_(s); if(!st) return '';
+  return st.charged ? ' (LBP 부과 중, 현재 '+(st.cur.fee||'부과')+')' : ' (LBP '+st.firstMd+'부터 '+(st.first.fee||'부과')+')';
+}
+/* 풍산 목록형 묶음: 모선별 + "PO / House B/L / 도착지 / ETD-ETA : …" (이미 출항했으면 ATD, 도착까지 끝났으면 ATA) */
+function blListBlocks_(items, lbpIds, suffixFn){
   var now = Date.now(), groups = {}, order = [];
   items.forEach(function(it){ var v = vesselFullOf_(it.s) || '(모선 미입력)'; if(!groups[v]){ groups[v] = []; order.push(v); } groups[v].push(it); });
-  var blocks = order.map(function(v){
+  return order.map(function(v){
     var merged = [], byH = {};
     groups[v].forEach(function(it){
       var h = String(it.s.hbl||'').trim(), po = String(it.s.poNo||'').trim();
@@ -6142,10 +6165,116 @@ function buildBlNoticeText_(items){
       var etdD = toDate(m.s.etd), eta = m.s.etaPort ? m.s.etaPort : m.s.etaDoor, etaD = toDate(eta);
       var gone = !!(etdD && etdD.getTime() <= now), arrived = !!(gone && etaD && etaD.getTime() <= now);
       var lab = (gone ? 'ATD' : 'ETD')+'-'+(arrived ? 'ATA' : 'ETA');
-      return (m.pos.length ? m.pos.join('_') : '-')+' / '+(String(m.s.hbl||'').trim()||'-')+' / '+noticePodOf_(m.s)+' / '+lab+' : '+noticeDate_(m.s.etd, false)+'-'+noticeDate_(eta, false, etdD ? etdD.getFullYear() : undefined)+(lbp.ids[m.s.id] ? ' **' : '');
+      return (m.pos.length ? m.pos.join('_') : '-')+' / '+(String(m.s.hbl||'').trim()||'-')+' / '+noticePodOf_(m.s)+' / '+lab+' : '+noticeDate_(m.s.etd, false)+'-'+noticeDate_(eta, false, etdD ? etdD.getFullYear() : undefined)+(suffixFn ? suffixFn(m.s) : '')+(lbpIds[m.s.id] ? ' **' : '');
     }).join('\n');
   });
-  return '비엘 미발행 건들 안내 드리오니, 발행 필요하신 건들 원하시는 타입으로 발행 요청 부탁 드립니다.\n\n'+blocks.join('\n\n')+lbpTail;
+}
+function buildBlNoticeText_(items){
+  if(!items.length) return '';
+  var tsOf = function(it){ var d = toDate(it.s.etd); return d ? d.getTime() : 9e15; };
+  items = items.slice().sort(function(a,b){ return tsOf(a)-tsOf(b); });
+  var bySec = {lbp:[], arr:[], old:[], recent:[]};
+  items.forEach(function(it){ bySec[blSectionOf_(it.s)].push(it); });
+  // 끝 별주(** LBP 안내): 02(LBP 임박) 건은 본문에 이미 써서 뺌
+  var lbp = blLbpNotes_(items.filter(function(it){ return blSectionOf_(it.s)!=='lbp'; })), lbpTail = lbp.lines.length ? '\n\n'+lbp.lines.join('\n') : '';
+  var parts = [];
+  if(!blNoticeIsList_(items[0].s)){
+    BL_SEC_ORDER.forEach(function(sec){
+      var list = bySec[sec]; if(!list.length) return;
+      var seen = {}, uniq = [];
+      list.forEach(function(it){ var n = blNoticeBlNo_(it.s); if(!seen[n]){ seen[n] = 1; uniq.push({it:it, no:n}); } });
+      if(sec==='lbp') parts.push(uniq.map(function(u){ return blLbpSentence_(u.it.s, u.no); }).join('\n\n'));
+      else if(sec==='arr'){
+        var lab = function(s){ var e = toDate(s.etaPort||s.etaDoor); return (e && dayFloor(e).getTime() < dayFloor(new Date()).getTime()) ? 'ATA' : 'ETA'; };
+        parts.push(uniq.map(function(u){ var s0 = u.it.s, etdD = toDate(s0.etd); return '표제 건(BL# '+u.no+') 비엘 아직 미발행 상태입니다.\n동 건 '+lab(s0)+' '+noticeDate_(s0.etaPort||s0.etaDoor, false, etdD ? etdD.getFullYear() : undefined)+'로 참고 부탁 드리며, 비엘 발행 확정되시면 원하시는 비엘 타입으로 발행요청 부탁 드립니다.'; }).join('\n\n')+'\n'+surFeeLine_(uniq.map(function(u){ return {s:u.it.s}; })));
+      }
+      else if(sec==='old') parts.push(uniq.map(function(u){ return '표제 건(BL# '+u.no+') B/L 아직 발행 전이어서, 아직 발행 홀딩 중이실지 확인 차 여쭙습니다.\n발행 일정이 정해지면 추후 발행요청 부탁 드리겠습니다.'; }).join('\n\n'));
+      else parts.push(uniq.map(function(u){ return '표제 건(BL# '+u.no+') '+noticeDate_(u.it.s.etd, false)+' 출항 완료되었습니다.\nB/L 발행 가능하오니, 원하시는 B/L 타입(OBL / SURRENDER / SEAWAY BILL) 알려주시면 발행 진행하겠습니다.'; }).join('\n\n'));
+    });
+    return parts.join('\n\n')+lbpTail;
+  }
+  // S112(풍산 울산) 목록형 — 칸마다 머리말을 달리하고, 03(도착 임박)은 현정님 실제 안내 문구
+  if(bySec.lbp.length) parts.push('LBP 발생 임박 건 안내 드리오니, 비용 발생 전 원하시는 타입으로 발행 요청 부탁 드립니다.\n\n'+blListBlocks_(bySec.lbp, lbp.ids, blLbpSuffix_).join('\n\n'));
+  if(bySec.arr.length) parts.push(blArrNoticeText_(bySec.arr, lbp.ids));
+  if(bySec.old.length) parts.push('비엘 미발행 건들 안내 드리오니, 발행 필요하신 건들 원하시는 타입으로 발행 요청 부탁 드립니다.\n\n'+blListBlocks_(bySec.old, lbp.ids).join('\n\n'));
+  if(bySec.recent.length) parts.push('출항 완료 건 안내 드리오니, 원하시는 B/L 타입으로 발행 요청 부탁 드립니다.\n\n'+blListBlocks_(bySec.recent, lbp.ids).join('\n\n'));
+  return parts.join('\n\n')+lbpTail;
+}
+/* 도착일 임박 = ETA(PORT, 없으면 DOOR)의 3영업일 전부터(이미 도착한 건 포함) — 비엘발행 단추 "03 도착일 임박"과 같은 기준 */
+function blArrImminent_(s){
+  var eta = toDate(s.etaPort || s.etaDoor); if(!eta) return false;
+  var w = businessDaysBefore_(eta, BL_URGENT_BIZ_DAYS);
+  return dayFloor(new Date()).getTime() >= w.getTime();
+}
+/* 풍산 도착일 임박 미발행 건 문구(현정님 실제 안내 형식):
+   96377 / A27GX09549 / CHENNAI 건 비엘 아직 미발행 상태입니다.
+   동 건 ETA 12/18로 참고 부탁 드리며, 비엘 발행 확정되시면 원하시는 비엘 타입으로 발행요청 부탁 드립니다.
+   *서렌더 비엘의 경우 SUR FEE 4만원 부과 되는 점 참고 부탁 드립니다.   ← 여러 건이어도 맨 끝에 한 번
+   같은 HBL의 PO는 _로 합침, 이미 도착한 건은 "ATA", 도착이 빠른 건이 위. */
+/* [2026-12-14] 선사별 SURRENDER FEE — 현정님 "선사별 선급 비용 구분 & SUR비용" 표 기준(원화).
+   선사가 면제해 줘도 화주에게는 표의 금액을 청구함(예: 인터아시아 4만원 — 26년도 선사 면제여도 청구).
+   amt:0 = 표에 ₩0(선사 SUR FEE 없음) → 금액 없이 "SUR FEE 부과"로만 적음. 표에 없는 선사도 금액 없이.
+   HMM은 동아주(중국·일본·대만·홍콩·한국) 40,000 / 그 외 50,000. 이름은 앞에서부터 먼저 맞는 것(짧고 흔한 글자 ONE은 맨 뒤). */
+var SUR_FEE_RULES = [
+  {names:['ZIM','짐라인'], amt:60500}, {names:['SITC'], amt:22000},
+  {names:['NAMSUNG','남성'], amt:0}, {names:['DONGJIN','동진'], amt:0}, {names:['HEUNG-A','HEUNGA','흥아'], amt:0},
+  {names:['HMM','HYUNDAI','현대'], amt:50000, eastAsiaAmt:40000},
+  {names:['SINOKOR','장금'], amt:20000, memo:'건별 영업사원에 WAIVE 요청 필요'},
+  {names:['KMTC','고려해운'], amt:40000}, {names:['SM LINE','SMLINE','SM상선'], amt:20000},
+  {names:['OOCL','오오씨엘'], amt:50000}, {names:['TS LINE','TSLINE','TS라인'], amt:0},
+  {names:['MSC'], amt:50000}, {names:['COSCO','코스코'], amt:50000}, {names:['YANG MING','YANGMING','양밍'], amt:35000},
+  {names:['HAPAG','하팍'], amt:60000}, {names:['EVERGREEN','에버그린'], amt:40000}, {names:['INTERASIA','INTER ASIA','인터아시아'], amt:40000},
+  {names:['MAERSK','머스크'], amt:50000}, {names:['APL','CMA','ANL','CNC'], amt:50000},
+  {names:['KORELIA','코렐리아'], amt:40000}, {names:['STAR OCEAN','STAROCEAN','스타오션'], amt:60500},
+  {names:['WAN HAI','WANHAI','완하이'], amt:35000},
+  {names:['ONE','원라인','OCEAN NETWORK'], amt:50000}
+];
+var SUR_BL_PREFIX = {HDMU:'HMM', COSU:'COSCO', COAU:'COSCO', EGLV:'EVERGREEN', ONEY:'ONE', MAEU:'MAERSK', MEDU:'MSC', OOLU:'OOCL', ZIMU:'ZIM', SMLM:'SM LINE', KMTU:'KMTC', YMLU:'YANG MING', HLCU:'HAPAG', WHLC:'WAN HAI', CMDU:'CMA', SITU:'SITC'};
+function surRuleByName_(name){
+  var c = String(name||'').toUpperCase().replace(/\s+/g,'');
+  if(!c) return null;
+  for(var i=0;i<SUR_FEE_RULES.length;i++){
+    var r = SUR_FEE_RULES[i];
+    for(var j=0;j<r.names.length;j++){ var k = r.names[j].toUpperCase().replace(/\s+/g,''); if(k && c.indexOf(k)>=0) return r; }
+  }
+  return null;
+}
+function surRuleOf_(s){
+  var r = surRuleByName_(s.carrier); if(r) return r;
+  var nos = [s.mbl, s.lineBookingNo];
+  for(var j=0;j<nos.length;j++){ var n = String(nos[j]||'').replace(/\s+/g,'').toUpperCase(); if(n.length>=4 && SUR_BL_PREFIX[n.slice(0,4)]){ r = surRuleByName_(SUR_BL_PREFIX[n.slice(0,4)]); if(r) return r; } }
+  return null;
+}
+function isEastAsiaPod_(s){ var t = String((s.delivery||'')+' '+(s.pod||'')).toUpperCase(); return /CHINA|JAPAN|TAIWAN|HONG\s*KONG|KOREA/.test(t); }
+function surAmtOf_(s){ var r = surRuleOf_(s); if(!r) return null; var a = (r.eastAsiaAmt && isEastAsiaPod_(s)) ? r.eastAsiaAmt : r.amt; return a||0; }
+function wonText_(n){ return (n%10000===0) ? (n/10000)+'만원' : n.toLocaleString('ko-KR')+'원'; }
+/* 도착 임박 안내 끝의 SUR FEE 줄 — 건들의 금액이 모두 같으면 "SUR FEE 4만원", 다르면 금액 없이 쓰고 괄호에 건별 금액 */
+function surFeeLine_(list){
+  var amts = list.map(function(m){ return {bl:String(m.s.hbl||'').trim()||'-', a:surAmtOf_(m.s)}; });
+  var known = amts.filter(function(x){ return x.a; });
+  var uniq = known.map(function(x){ return x.a; }).filter(function(v,i,arr){ return arr.indexOf(v)===i; });
+  if(known.length===amts.length && uniq.length===1) return '*서렌더 비엘의 경우 SUR FEE '+wonText_(uniq[0])+' 부과 되는 점 참고 부탁 드립니다.';
+  var detail = known.length ? ' ('+known.map(function(x){ return x.bl+': '+wonText_(x.a); }).join(' / ')+')' : '';
+  return '*서렌더 비엘의 경우 SUR FEE 부과 되는 점 참고 부탁 드립니다.'+detail;
+}
+function blArrNoticeText_(items, lbpIds){
+  var etaOf = function(s){ return toDate(s.etaPort || s.etaDoor); };
+  items = items.slice().sort(function(a,b){ var x = etaOf(a.s), y = etaOf(b.s); return (x?x.getTime():9e15)-(y?y.getTime():9e15); });
+  var merged = [], byH = {};
+  items.forEach(function(it){
+    var h = String(it.s.hbl||'').trim(), po = String(it.s.poNo||'').trim();
+    if(h && byH[h]){ if(po && byH[h].pos.indexOf(po)<0) byH[h].pos.push(po); return; }
+    var m = {s:it.s, pos: po ? [po] : []}; merged.push(m); if(h) byH[h] = m;
+  });
+  var now = dayFloor(new Date()).getTime();
+  var blocks = merged.map(function(m){
+    var etaD = etaOf(m.s), etdD = toDate(m.s.etd);
+    var lab = (etaD && dayFloor(etaD).getTime() < now) ? 'ATA' : 'ETA';
+    var head = [(m.pos.length ? m.pos.join('_') : null), (String(m.s.hbl||'').trim() || null), noticeDestOf_(m.s)].filter(Boolean).join(' / ');
+    return head+' 건 비엘 아직 미발행 상태입니다.'+(lbpIds && lbpIds[m.s.id] ? ' **' : '')+'\n'+
+      '동 건 '+lab+' '+noticeDate_(m.s.etaPort || m.s.etaDoor, false, etdD ? etdD.getFullYear() : undefined)+'로 참고 부탁 드리며, 비엘 발행 확정되시면 원하시는 비엘 타입으로 발행요청 부탁 드립니다.';
+  });
+  return blocks.join('\n\n')+'\n'+surFeeLine_(merged);
 }
 function openBlNoticeModal(){
   editingId = null;
@@ -6165,12 +6294,13 @@ function openBlNoticeModal(){
   function stOf(s){ if(!state[s.id]) state[s.id] = {on:true}; return state[s.id]; }
   function draw(){
     var rows = rowsOf();
-    var head = '<div class="nt-row bl-row head"><span></span><span>PO No</span><span>House B/L No</span><span>모선</span><span>ETD / ETA</span></div>';
+    var head = '<div class="nt-row bl-row head"><span></span><span>PO No</span><span>Line Booking No</span><span>House B/L No</span><span>모선</span><span>ETD / ETA</span></div>';
     var body = rows.length ? rows.map(function(s){
       var eta = s.etaPort||s.etaDoor;
       return '<div class="nt-row bl-row">'+
         '<input type="checkbox" data-bl-on="'+escapeHtml(s.id)+'" '+(stOf(s).on?'checked':'')+'>'+
-        '<span class="mono">'+(String(s.poNo||'').trim()?escapeHtml(s.poNo):'<span style="color:var(--ink-soft);">-</span>')+(recentIds[s.id]?'<br><span class="nt-up" title="출항 D+0~2일(01)">01 최근</span>':'')+'</span>'+
+        '<span class="mono">'+(String(s.poNo||'').trim()?escapeHtml(s.poNo):'<span style="color:var(--ink-soft);">-</span>')+'<br><span class="nt-up" title="비엘발행 단추의 어느 칸 건인지 — 칸마다 안내 문구가 달라요">'+escapeHtml(BL_SEC_LABEL[blSectionOf_(s)])+'</span></span>'+
+        '<span class="mono">'+(String(s.lineBookingNo||'').trim()?escapeHtml(s.lineBookingNo):'<span style="color:var(--ink-soft);">-</span>')+'</span>'+
         '<span class="mono">'+(String(s.hbl||'').trim()?escapeHtml(s.hbl):'<span class="nt-miss">미입력</span>')+'<br><span style="color:var(--ink-soft);">'+escapeHtml(noticePodOf_(s))+'</span></span>'+
         '<span>'+(vesselFullOf_(s)?escapeHtml(vesselFullOf_(s)):'<span class="nt-miss">모선 미입력</span>')+'</span>'+
         '<span class="mono">'+escapeHtml(noticeDate_(s.etd,false))+' / '+escapeHtml(noticeDate_(eta,false))+'</span>'+
@@ -6274,7 +6404,7 @@ function openNoticeModal(kind, presetIds){
     var rows = rowsOf();
     var head = isDoc
       ? '<div class="nt-row head"><span></span><span>PO No</span><span>Line Booking No</span><span>면장</span><span>마감 문구</span><span>추가 문구(선택)</span></div>'
-      : '<div class="nt-row head"><span></span><span>PO No</span><span>House B/L No</span><span>모선</span><span>상태 선택</span><span>상태 문구(직접 수정 가능)</span></div>';
+      : '<div class="nt-row dep-row head"><span></span><span>PO No</span><span>Line Booking No</span><span>House B/L No</span><span>모선</span><span>상태 선택</span><span>상태 문구(직접 수정 가능)</span></div>';
     var body = rows.length ? rows.map(function(s){
       var st = stOf(s);
       if(isDoc){
@@ -6292,9 +6422,10 @@ function openNoticeModal(kind, presetIds){
           '</div>';
       }
       var presetSel = '<select data-nt-preset="'+escapeHtml(s.id)+'">'+PRESETS.map(function(p){ return '<option value="'+escapeHtml(p)+'" '+(st.note===p?'selected':'')+'>'+(p||'(없음)')+'</option>'; }).join('')+'<option value="__custom" '+(PRESETS.indexOf(st.note)<0?'selected':'')+'>직접 입력</option></select>';
-      return '<div class="nt-row">'+
+      return '<div class="nt-row dep-row">'+
         '<input type="checkbox" data-nt-on="'+escapeHtml(s.id)+'" '+(st.on?'checked':'')+'>'+
         '<span class="mono">'+miss(s.poNo)+(upIds[s.id]?'<br><span class="nt-up" title="앞으로 7일 내 예정(02)에 있는 건">02 예정</span>':(laterIds[s.id]?'<br><span class="nt-up" title="7일보다 먼 건(03)">03 이후</span>':''))+'</span>'+
+        '<span class="mono">'+(String(s.lineBookingNo||'').trim()?escapeHtml(s.lineBookingNo):'<span style="color:var(--ink-soft);">-</span>')+'</span>'+
         '<span class="mono">'+miss(String(s.hbl||'').trim())+'<br><span style="color:var(--ink-soft);">'+escapeHtml(noticePodOf_(s))+' · ETD '+escapeHtml(noticeDate_(s.etd,true))+' · ETA '+escapeHtml(noticeDate_(s.etaPort||s.etaDoor,false,noticeEtaYear_(s)))+'</span>'+termRowHtml(s)+'</span>'+
         '<span>'+(vesselFullOf_(s)?escapeHtml(vesselFullOf_(s)):'<span class="nt-miss">모선 미입력</span>')+'</span>'+
         presetSel+
