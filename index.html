@@ -5636,10 +5636,12 @@ function termNoticeOf_(s, tc, useAlt){
   var dep = tc.row.dep, diff = tc.diffDays||0, departed = !!tc.departed, parts = [];
   if(useAlt && tc.alt){ dep = tc.alt.dep; diff = tc.altDiff||0; departed = dep <= Math.max(Date.now(), tc.asOf||0); }   // "지연 ○○로 넣기"를 고른 경우
   // [2026-12-10 현정님 요청] 지연된 뒤 이미 출항까지 한 건은 "출항 지연"만 쓰면 아직 안 떠난 건지 헷갈려서 → "출항지연 및 출항완료"
+  var todayTxt = (!departed && termIsTodayMs_(dep)) ? '금일 '+termHourText_(dep)+' 출항예정' : '';
   if(diff>0) parts.push((departed ? '출항지연 및 출항완료' : '출항 지연')+(was?', 기존 '+was:''));
-  else if(diff<0) parts.push('조기 출항'+(was?', 기존 '+was:''));
+  // [2026-12-17 현정님 요청] 조기 출항인데 오늘 아직 출항 전이면 "조기 출항 금일 18시 출항예정, 기존 12/18" 순서로(기존 날짜는 맨 뒤)
+  else if(diff<0){ parts.push('조기 출항'+(todayTxt?' '+todayTxt:'')+(was?', 기존 '+was:'')); todayTxt = ''; }
   else if(departed) parts.push('출항 완료');
-  if(!departed && termIsTodayMs_(dep)) parts.push('금일 '+termHourText_(dep)+' 출항예정');
+  if(todayTxt) parts.push(todayTxt);
   if(!parts.length) return null;
   // 출항이 n일 늦어지면 안내문 ETA도 n일 늦춰 적음(대시보드 ETA는 그대로). 조기 출항은 도착이 빨라진다는 보장이 없어 ETA를 안 당김
   return {note:parts.join(', '), dep:diff ? dep : null, atd:departed, atdMs:(departed ? dep : null), etaShift:(diff>0 ? diff : 0)};   // atdMs: 실출항 시각(터미널 기준) — 편지형 ATD에 시각까지 적음
@@ -6053,12 +6055,14 @@ function buildNoticeText_(items){
     var merged = [], byMbl = {}; // (이름은 옛날 그대로지만 지금은 House B/L 기준으로 합침)
     groups[v].forEach(function(it){
       var mbl = String(it.s.hbl||'').trim();
-      if(mbl && byMbl[mbl]){ byMbl[mbl].pos.push(it.s.poNo||'-'); if(!byMbl[mbl].note && it.note){ byMbl[mbl].note = it.note; byMbl[mbl].termDep = it.termDep||null; byMbl[mbl].termAtd = !!it.termAtd; byMbl[mbl].etaShift = it.etaShift||0; } return; }
-      var m = {s:it.s, pos:[it.s.poNo||'-'], note:it.note||'', termDep:it.termDep||null, termAtd:!!it.termAtd, etaShift:it.etaShift||0};
+      if(mbl && byMbl[mbl]){ byMbl[mbl].pos.push(it.s.poNo||'-'); if(!byMbl[mbl].note && it.note){ byMbl[mbl].note = it.note; byMbl[mbl].termDep = it.termDep||null; byMbl[mbl].termAtd = !!it.termAtd; byMbl[mbl].atdMs = it.atdMs||null; byMbl[mbl].etaShift = it.etaShift||0; } return; }
+      var m = {s:it.s, pos:[it.s.poNo||'-'], note:it.note||'', termDep:it.termDep||null, termAtd:!!it.termAtd, atdMs:it.atdMs||null, etaShift:it.etaShift||0};
       merged.push(m); if(mbl) byMbl[mbl] = m;
     });
     var lines = merged.map(function(m){
       var note = String(m.note||'').trim();
+      // [2026-12-16 현정님 요청] 터미널 기준으로 실출항한 건은 괄호 안 문구 앞에 출항 시각(예: "(14:05 출항 완료)"). 이미 시각을 직접 써 둔 문구면 그대로
+      if(m.atdMs && note && !/^\d{1,2}:\d{2}/.test(note)){ var ad0 = new Date(m.atdMs); note = String(ad0.getHours()).padStart(2,'0')+':'+String(ad0.getMinutes()).padStart(2,'0')+' '+note; }
       var lab = (m.termAtd || /출항\s*완료/.test(note)) ? 'ATD-ETA' : 'ETD-ETA';   // 이미 출항한 건(지연·조기 포함)은 ATD
       var eta = m.s.etaPort ? m.s.etaPort : m.s.etaDoor;
       if(m.etaShift && toDate(eta)) eta = new Date(toDate(eta).getTime() + m.etaShift*86400000);   // 출항 지연 일수만큼 ETA도 늦춤
