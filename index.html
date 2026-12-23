@@ -640,6 +640,11 @@ details.help[open] summary:before{content:"–";}
 .ils-reset{font-size:11px; padding:4px 8px;}
 .ils-reset[disabled]{opacity:.35; cursor:not-allowed;}
 
+.to-top{position:fixed; left:50%; bottom:22px; transform:translate(-50%,12px); z-index:40; display:inline-flex; align-items:center; gap:6px; padding:9px 18px; border-radius:999px; border:1px solid var(--line-strong); background:var(--ink); color:var(--paper); font:inherit; font-size:13px; font-weight:700; letter-spacing:.02em; box-shadow:0 6px 18px rgba(0,0,0,.18); opacity:0; pointer-events:none; cursor:pointer; transition:opacity .18s ease, transform .18s ease;}
+.to-top.show{opacity:.9; pointer-events:auto; transform:translate(-50%,0);}
+.to-top:hover{opacity:1;}
+.to-top:focus-visible{outline:2px solid var(--indigo); outline-offset:3px;}
+@media (prefers-reduced-motion: reduce){ .to-top{transition:none;} }
 .toast-stack{position:fixed; bottom:20px; right:20px; display:flex; flex-direction:column; gap:8px; z-index:60;}
 .toast{background:var(--ink); color:var(--paper); padding:10px 14px; border-radius:3px; font-size:12.5px; display:flex; align-items:center; gap:12px; box-shadow:0 8px 24px rgba(0,0,0,.25); max-width:340px;}
 .toast button{background:none; border:none; color:var(--brass); font-weight:700; font-size:12px; flex:none;}
@@ -5640,7 +5645,8 @@ function termNoticeOf_(s, tc, useAlt){
   if(useAlt && tc.alt){ dep = tc.alt.dep; diff = tc.altDiff||0; departed = dep <= Math.max(Date.now(), tc.asOf||0); }   // "지연 ○○로 넣기"를 고른 경우
   // [2026-12-10 현정님 요청] 지연된 뒤 이미 출항까지 한 건은 "출항 지연"만 쓰면 아직 안 떠난 건지 헷갈려서 → "출항지연 및 출항완료"
   var todayTxt = (!departed && termIsTodayMs_(dep)) ? '금일 '+termHourText_(dep)+' 출항예정' : '';
-  if(diff>0) parts.push((departed ? '출항지연 및 출항완료' : '출항 지연')+(was?', 기존 '+was:''));
+  // [2026-12-23 현정님 요청] 지연됐는데 오늘 아직 출항 전이면 "출항 지연, 금일 21시 출항예정, 기존 12/20" 순서로(기존 날짜는 맨 뒤)
+  if(diff>0){ parts.push((departed ? '출항지연 및 출항완료' : '출항 지연')+(todayTxt?', '+todayTxt:'')+(was?', 기존 '+was:'')); todayTxt = ''; }
   // [2026-12-17 현정님 요청] 조기 출항인데 오늘 아직 출항 전이면 "조기 출항 금일 18시 출항예정, 기존 12/18" 순서로(기존 날짜는 맨 뒤)
   else if(diff<0){ parts.push('조기 출항'+(todayTxt?' '+todayTxt:'')+(was?', 기존 '+was:'')); todayTxt = ''; }
   else if(departed) parts.push('출항 완료');
@@ -6699,6 +6705,26 @@ function wireGate_(){
   btn.addEventListener('click', tryOpen);
   input.addEventListener('keydown', function(e){ if(e.key==='Enter') tryOpen(); });
 }
+
+/* [2026-12-23 현정님 요청] 아래로 한 화면 이상 내려가면 화면 아래 가운데에 "▲ 맨 위로" 단추 — 누르면 맨 위로.
+   스크롤할 때마다 계산하지 않고 화면 그릴 때 한 번만(requestAnimationFrame) 확인해서 속도 영향 없음. 상세창(모달)이 열리면 그 아래로 가려짐. */
+function wireToTop_(){
+  var b = document.createElement('button');
+  b.id = 'toTopBtn'; b.type = 'button'; b.className = 'to-top'; b.title = '맨 위로 (키보드 Home 키도 같아요)'; b.setAttribute('aria-label','맨 위로');
+  b.textContent = '▲ 맨 위로';
+  document.body.appendChild(b);
+  var ticking = false;
+  function upd(){ ticking = false; var y = window.pageYOffset || document.documentElement.scrollTop || 0; b.classList.toggle('show', y > window.innerHeight*0.8); }
+  window.addEventListener('scroll', function(){ if(!ticking){ ticking = true; requestAnimationFrame(upd); } }, {passive:true});
+  window.addEventListener('resize', upd, {passive:true});
+  b.addEventListener('click', function(){
+    var rm = false; try{ rm = window.matchMedia('(prefers-reduced-motion: reduce)').matches; }catch(e){}
+    window.scrollTo({top:0, behavior:(rm ? 'auto' : 'smooth')});
+    b.blur();
+  });
+  upd();
+}
+wireToTop_();
 
 wireConnect_();
 wireGate_();
