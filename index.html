@@ -172,6 +172,11 @@ img{max-width:100%;}
 .mgr-pop .mgr-pop-title{color:var(--ink);}
 .mgr-pop-foot{display:flex; flex-wrap:wrap; gap:6px; margin-bottom:6px;}
 .mgr-pop-note{font-size:11.5px; color:var(--ink-soft);}
+.mgr-pop input.mgr-pop-search{display:block; width:100%; box-sizing:border-box; border:1px solid var(--line-strong); border-radius:4px; background:var(--surface); color:var(--ink); font:inherit; font-size:12.5px; padding:5px 8px; margin:0 0 6px; outline:none;}
+.mgr-pop input.mgr-pop-search:focus{border-color:var(--steel);}
+.mgr-pop .mgr-pop-list label[hidden]{display:none;}
+.mgr-pop-empty{font-size:12px; color:var(--ink-soft); padding:6px 2px;}
+.mgr-pop-empty[hidden]{display:none;}
 .client-filter select{border:none; background:transparent; font:inherit; font-size:13px; color:var(--ink); width:190px; padding:4px 2px; outline:none; cursor:pointer;}
 .chip{
   border:1px solid var(--line-strong); background:var(--surface); color:var(--ink-soft); border-radius:20px;
@@ -1144,24 +1149,37 @@ var showMyClientsOnly = loadMyOnlyPref();
    matchesMyClients 안에서 함께 검사하므로 오늘 할 일(모든 업무구분 단추·01/02/03), 체크리스트 보드, 비엘홀딩중 탭,
    KPI·단추 숫자까지 한꺼번에 같은 기준으로 걸러짐. 띄어쓰기·대소문자는 무시. 새로고침하면 해제됨(저장 안 함 —
    필터를 잊은 채로 다른 거래처 건이 가려져 놓치는 일이 없도록). */
-var clientFilterText = '';      // 입력칸에 지금 치고 있는 글자
-var clientFilterKey = '';
-var clientTerms = [];           // 확정해 둔 거래처 칩(여러 개 — 하나라도 들어 있으면 보임)
-var clientActiveKeys = [];      // 칩 + 지금 치는 글자(정규화) — 매칭에 쓰는 최종 목록
+/* [2026-12-23 현정님 요청] 거래처 걸러보기도 담당자 선택처럼 — 단추를 누르면 거래처 목록이 체크박스로 뜨고 여러 곳 선택,
+   "현재 선택을 기본값으로 저장"(이 브라우저에만)·"기본값 지우기"·"전체 보기". 목록 맨 위 검색칸으로 이름 일부만 쳐서 좁혀 볼 수 있음.
+   예전(글자 입력 + 칩)과 달리 고른 거래처명과 정확히 같은 건만 보임(예: "(주)풍산"을 골라도 "(주)풍산 울산사업장"은 따로 골라야 함). */
+var CLIENT_NONE_KEY = '__none__';
+var CLIENT_DEFAULT_LS = 'fw_clientDefault';
+var clientSel = {};       // 지금 선택한 거래처 키들 {키:true}
+var clientSelN = 0;
+var clientLabels_ = {};   // 키 → 화면에 보일 거래처명
 function normClientKey_(v){ return String(v||'').toLowerCase().replace(/\s+/g,''); }
-function recalcClientKeys_(){
-  clientActiveKeys = clientTerms.map(normClientKey_).filter(Boolean);
-  if(clientFilterKey) clientActiveKeys.push(clientFilterKey);
+function setClientSel_(obj){ clientSel = obj||{}; clientSelN = Object.keys(clientSel).length; }
+function clearClientFilter(){ setClientSel_({}); }
+function loadClientDefault_(){
+  try{
+    var raw = localStorage.getItem(CLIENT_DEFAULT_LS); if(!raw) return {keys:[], labels:{}};
+    var o = JSON.parse(raw); return {keys:(o.keys||[]), labels:(o.labels||{})};
+  }catch(e){ return {keys:[], labels:{}}; }
 }
-function setClientFilter(v){ clientFilterText = String(v||''); clientFilterKey = normClientKey_(clientFilterText); recalcClientKeys_(); }
-function addClientTerm(v){
-  var t = String(v||'').trim(); if(!t) return false;
-  var k = normClientKey_(t);
-  if(clientTerms.some(function(x){ return normClientKey_(x)===k; })) return false;
-  clientTerms.push(t); recalcClientKeys_(); return true;
+function saveClientDefault_(keys){
+  try{
+    if(!keys.length){ localStorage.removeItem(CLIENT_DEFAULT_LS); return true; }
+    var labels = {}; keys.forEach(function(k){ labels[k] = clientLabels_[k] || k; });
+    localStorage.setItem(CLIENT_DEFAULT_LS, JSON.stringify({keys:keys, labels:labels})); return true;
+  }catch(e){ return false; }
 }
-function removeClientTerm(i){ clientTerms.splice(i,1); recalcClientKeys_(); }
-function clearClientFilter(){ clientTerms = []; clientFilterText=''; clientFilterKey=''; recalcClientKeys_(); }
+function clientDefaultKeys_(){ return loadClientDefault_().keys; }
+(function initClientFromDefault_(){
+  var d = loadClientDefault_(), o = {};
+  d.keys.forEach(function(k){ o[k]=true; if(d.labels[k]) clientLabels_[k]=d.labels[k]; });
+  setClientSel_(o);
+})();
+function clientSelNames_(){ return Object.keys(clientSel).map(function(k){ return k===CLIENT_NONE_KEY ? '거래처 없음' : (clientLabels_[k]||k); }); }
 
 /* 담당자 걸러보기 — 거래처 필터 밑 선택칸에서 고른 담당자(엑셀 "담당자" 칸)들의 건만 보여줌. 여러 명 선택 가능.
    아무도 고르지 않으면 "전체 담당자"(내 거래처로 등록한 건이 모두 보임).
@@ -1200,19 +1218,14 @@ function matchesMgrFilter(s){
 }
 function matchesClientFilter(s){
   if(!matchesMgrFilter(s)) return false;
-  if(!clientActiveKeys.length) return true;
-  var n = normClientKey_(s.client), c = normClientKey_(s.clientCode);
-  for(var i=0;i<clientActiveKeys.length;i++){
-    var k = clientActiveKeys[i];
-    if(n.indexOf(k)>=0 || c.indexOf(k)>=0) return true;
-  }
-  return false;
+  if(!clientSelN) return true;
+  var n = normClientKey_(s.client);
+  return n ? !!clientSel[n] : !!clientSel[CLIENT_NONE_KEY];
 }
 function mgrSelNames_(){ return Object.keys(mgrSel).map(function(k){ return k===MGR_NONE_KEY ? '담당자 없음' : (mgrLabels_[k]||k); }); }
 function clientFilterNote(){
   var t = '';
-  var terms = clientTerms.slice(); if(clientFilterText.trim()) terms.push(clientFilterText.trim());
-  if(terms.length) t += ' · 거래처 필터("'+terms.join(', ')+'") 적용 중';
+  if(clientSelN) t += ' · 거래처 필터("'+clientSelNames_().join(', ')+'") 적용 중';
   if(mgrSelN) t += ' · 담당자 필터("'+mgrSelNames_().join(', ')+'") 적용 중';
   return t;
 }
@@ -2039,12 +2052,11 @@ function renderChips(){
     return '<button class="chip'+(activeFilter===c.key?' active':'')+'" data-chip="'+c.key+'" '+(c.disabled?'disabled':'')+'>'+c.label+'</button>';
   }).join('')+
     '<span class="filter-stack">'+
-    '<span class="client-filter multi'+(clientActiveKeys.length?' on':'')+'" id="clientFilterBox">'+
-      '<label for="clientFilterInput">거래처</label>'+
-      '<span class="cf-chips" id="clientChips">'+clientChipsHtml_()+'</span>'+
-      '<input id="clientFilterInput" type="text" list="clientFilterList" autocomplete="off" placeholder="'+(clientTerms.length?'+ 거래처 추가':'거래처 걸러보기 (예: 풍산)')+'" title="거래처를 치거나 고른 뒤 Enter를 누르면 칩으로 추가돼요. 여러 개를 추가하면 그 거래처들을 모두 볼 수 있어요." value="'+escapeHtml(clientFilterText)+'">'+
-      '<button type="button" id="clientFilterClear" title="거래처 필터 해제"'+(clientActiveKeys.length?'':' hidden')+'>&times; 해제</button>'+
-      '<datalist id="clientFilterList">'+clientNameOptionsHtml_()+'</datalist>'+
+    '<span class="client-filter mgr-filter'+(clientSelN?' on':'')+'" id="clientFilterBox">'+
+      '<label for="clientFilterBtn">거래처</label>'+
+      '<button type="button" id="clientFilterBtn" class="mgr-btn" title="거래처를 골라서 걸러보기 — 여러 곳 선택 가능 / 기본은 전체 거래처">'+escapeHtml(clientSummaryText_())+' ▾</button>'+
+      '<button type="button" id="clientFilterClear" title="거래처 필터 해제(잠깐 전체 보기)"'+(clientSelN?'':' hidden')+'>&times; 해제</button>'+
+      '<div class="mgr-pop" id="clientPop" hidden></div>'+
     '</span>'+
     '<span class="client-filter mgr-filter'+(mgrSelN?' on':'')+'" id="mgrFilterBox">'+
       '<label for="mgrFilterBtn">담당자</label>'+
@@ -2059,17 +2071,45 @@ function renderChips(){
     btn.addEventListener('click', function(){ activeFilter=btn.dataset.chip; renderChips(); renderBoard(); renderKpis(); });
   });
 }
-/* 입력칸 자동완성 목록 — 지금 불러온 건들의 거래처명(중복 제거, 가나다순) */
-function clientNameOptionsHtml_(){
-  var seen = {}, names = [];
-  allShipments.forEach(function(s){ var n = String(s.client||'').trim(); if(n && !seen[n]){ seen[n]=1; names.push(n); } });
-  names.sort(function(a,b){ return a.localeCompare(b,'ko'); });
-  return names.map(function(n){ return '<option value="'+escapeHtml(n)+'"></option>'; }).join('');
+function clientSummaryText_(){
+  var names = clientSelNames_();
+  if(!names.length) return '전체 거래처';
+  var t = names.length<=2 ? names.join(', ') : (names[0]+' 외 '+(names.length-1)+'곳');
+  var d = clientDefaultKeys_();
+  if(d.length && d.length===clientSelN && d.every(function(k){ return clientSel[k]; })) t += ' · 기본';
+  return t;
 }
-function clientChipsHtml_(){
-  return clientTerms.map(function(t,i){
-    return '<span class="cf-chip" title="'+escapeHtml(t)+'">'+escapeHtml(t)+'<b data-rm="'+i+'" title="이 거래처 빼기">&times;</b></span>';
-  }).join('');
+/* 목록에 보일 거래처 — 지금 불러온 건들의 거래처명("내 거래처만" 켜져 있으면 내 거래처 건만) + 선택/기본값에 든 이름(데이터에 없어도 풀 수 있게). 창을 열 때만 계산 */
+function clientPopEntries_(){
+  var seen = {}, out = [], hasBlank = false;
+  var mineOnly = showMyClientsOnly && myClientCodes.length;
+  function add(k, label){ if(!k || seen[k]) return; seen[k]=1; clientLabels_[k]=label||clientLabels_[k]||k; out.push({k:k, label:clientLabels_[k]}); }
+  allShipments.forEach(function(s){
+    if(mineOnly && myClientCodes.indexOf(String(s.clientCode||'').trim())<0) return;
+    var n = String(s.client||'').trim();
+    if(!n){ hasBlank = true; return; }
+    add(normClientKey_(n), n);
+  });
+  Object.keys(clientSel).forEach(function(k){ if(k!==CLIENT_NONE_KEY) add(k, clientLabels_[k]); });
+  clientDefaultKeys_().forEach(function(k){ if(k!==CLIENT_NONE_KEY) add(k, clientLabels_[k]); });
+  out.sort(function(a,b){ return a.label.localeCompare(b.label,'ko'); });
+  if(hasBlank || clientSel[CLIENT_NONE_KEY]) out.push({k:CLIENT_NONE_KEY, label:'(거래처 없음)'});
+  return out;
+}
+function clientPopHtml_(q){
+  var d = clientDefaultKeys_();
+  var dText = d.length ? d.map(function(k){ return k===CLIENT_NONE_KEY?'거래처 없음':(clientLabels_[k]||k); }).join(', ') : '없음';
+  return '<div class="mgr-pop-title">거래처 선택 <span>(여러 곳 가능)</span></div>'+
+    '<input type="text" class="mgr-pop-search" id="clientPopSearch" placeholder="거래처 이름 일부로 찾기 (예: 풍산)" autocomplete="off" value="'+escapeHtml(q||'')+'">'+
+    '<div class="mgr-pop-list" id="clientPopList">'+clientPopEntries_().map(function(e){
+      return '<label data-cname="'+escapeHtml(normClientKey_(e.label))+'"><input type="checkbox" data-ck="'+escapeHtml(e.k)+'"'+(clientSel[e.k]?' checked':'')+'> '+escapeHtml(e.label)+'</label>';
+    }).join('')+'<div class="mgr-pop-empty" id="clientPopEmpty" hidden>찾는 거래처가 없어요</div></div>'+
+    '<div class="mgr-pop-foot">'+
+      '<button type="button" class="btn btn-sm" id="clientPopSaveDef" title="지금 체크한 거래처들을 이 브라우저의 기본값으로 저장합니다">현재 선택을 기본값으로 저장</button>'+
+      '<button type="button" class="btn btn-sm" id="clientPopClearDef" title="저장해 둔 기본값을 지웁니다(다음부터 전체 거래처로 시작)">기본값 지우기</button>'+
+      '<button type="button" class="btn btn-sm" id="clientPopAll" title="체크를 모두 풀고 잠깐 전체를 봅니다">전체 보기</button>'+
+    '</div>'+
+    '<div class="mgr-pop-note">저장된 기본값: <b>'+escapeHtml(dText)+'</b> · 이 브라우저에만 저장돼요</div>';
 }
 function mgrSummaryText_(){
   var names = mgrSelNames_();
@@ -2121,7 +2161,7 @@ function closeMgrPop_(){ var pop = document.getElementById('mgrPop'); if(pop) po
 function wireMgrFilter_(){
   var btn = document.getElementById('mgrFilterBtn'); if(!btn) return;
   var pop = document.getElementById('mgrPop');
-  function openPop(){ pop.innerHTML = mgrPopHtml_(); pop.hidden = false; wirePop(); }
+  function openPop(){ closeClientPop_(); pop.innerHTML = mgrPopHtml_(); pop.hidden = false; wirePop(); }
   function wirePop(){
     pop.querySelectorAll('input[data-mk]').forEach(function(cb){
       cb.addEventListener('change', function(){
@@ -2153,41 +2193,67 @@ function wireMgrFilter_(){
 document.addEventListener('click', function(){ closeMgrPop_(); });
 document.addEventListener('keydown', function(ev){ if(ev.key==='Escape') closeMgrPop_(); });
 
-var clientFilterTimer = null;
+/* 화면을 다시 그릴 때마다 거래처 선택칸의 글자·"선택됨/해제" 표시를 맞춰 줌(열려 있는 목록은 건드리지 않음) */
 function refreshClientBox_(){
-  var box = document.getElementById('clientFilterBox'), chips = document.getElementById('clientChips');
-  var el = document.getElementById('clientFilterInput'), clr = document.getElementById('clientFilterClear');
-  if(chips) chips.innerHTML = clientChipsHtml_();
-  if(box) box.classList.toggle('on', clientActiveKeys.length>0);
-  if(clr) clr.hidden = !clientActiveKeys.length;
-  if(el) el.placeholder = clientTerms.length ? '+ 거래처 추가' : '거래처 걸러보기 (예: 풍산)';
+  var btn = document.getElementById('clientFilterBtn'); if(!btn) return;
+  btn.textContent = clientSummaryText_()+' ▾';
+  var box = document.getElementById('clientFilterBox'), clr = document.getElementById('clientFilterClear');
+  if(box) box.classList.toggle('on', clientSelN>0);
+  if(clr) clr.hidden = !clientSelN;
 }
-function applyClientFilterNow_(){ refreshClientBox_(); renderAll(); }
+function closeClientPop_(){ var pop = document.getElementById('clientPop'); if(pop) pop.hidden = true; }
 function wireClientFilter_(){
-  var el = document.getElementById('clientFilterInput'); if(!el) return;
-  function commit(){
-    if(clientFilterTimer){ clearTimeout(clientFilterTimer); clientFilterTimer=null; }
-    var v = el.value;
-    if(!String(v).trim()) return;
-    el.value = ''; setClientFilter('');
-    addClientTerm(v);
-    applyClientFilterNow_();
+  var btn = document.getElementById('clientFilterBtn'); if(!btn) return;
+  var pop = document.getElementById('clientPop');
+  function filterList(){
+    var q = normClientKey_((document.getElementById('clientPopSearch')||{}).value), shown = 0;
+    pop.querySelectorAll('#clientPopList label[data-cname]').forEach(function(l){ var ok = !q || l.dataset.cname.indexOf(q)>=0; l.hidden = !ok; if(ok) shown++; });
+    var em = document.getElementById('clientPopEmpty'); if(em) em.hidden = shown>0;
   }
-  el.addEventListener('input', function(){
-    setClientFilter(el.value);
-    if(clientFilterTimer) clearTimeout(clientFilterTimer);
-    clientFilterTimer = setTimeout(applyClientFilterNow_, 180); // 한 글자씩 칠 때마다 전체를 다시 그리지 않도록 잠깐 기다림
-  });
-  el.addEventListener('keydown', function(ev){ if(ev.key==='Enter'){ ev.preventDefault(); commit(); } });
-  el.addEventListener('change', commit);   // 자동완성 목록에서 고르거나 칸을 벗어날 때도 칩으로 확정
-  var chips = document.getElementById('clientChips');
-  if(chips) chips.addEventListener('click', function(ev){
-    var b = ev.target.closest && ev.target.closest('b[data-rm]'); if(!b) return;
-    removeClientTerm(parseInt(b.dataset.rm,10)); applyClientFilterNow_();
-  });
+  function draw(){
+    var se = document.getElementById('clientPopSearch'), q = se ? se.value : '';
+    pop.innerHTML = clientPopHtml_(q); wirePop(); filterList();
+  }
+  function openPop(){ closeMgrPop_(); pop.innerHTML = clientPopHtml_(''); pop.hidden = false; wirePop(); var se = document.getElementById('clientPopSearch'); if(se) se.focus(); }
+  function wirePop(){
+    pop.querySelectorAll('input[data-ck]').forEach(function(cb){
+      cb.addEventListener('change', function(){
+        var o = Object.assign({}, clientSel);
+        if(cb.checked) o[cb.dataset.ck] = true; else delete o[cb.dataset.ck];
+        setClientSel_(o); refreshClientBox_(); renderAll();
+      });
+    });
+    var se = document.getElementById('clientPopSearch');
+    if(se){
+      se.addEventListener('input', filterList);
+      se.addEventListener('keydown', function(ev){
+        if(ev.key!=='Enter') return; ev.preventDefault();
+        var vis = [].filter.call(pop.querySelectorAll('#clientPopList label[data-cname]'), function(l){ return !l.hidden; });
+        if(vis.length===1){ var cb = vis[0].querySelector('input'); cb.checked = !cb.checked; cb.dispatchEvent(new Event('change')); }   // 하나만 남으면 Enter로 바로 체크
+      });
+    }
+    document.getElementById('clientPopSaveDef').addEventListener('click', function(){
+      var keys = Object.keys(clientSel);
+      if(!keys.length){ toast('먼저 거래처를 한 곳 이상 체크해 주세요. (기본값을 없애려면 "기본값 지우기")', {err:true}); return; }
+      if(saveClientDefault_(keys)){ toast('기본값으로 저장했어요: '+clientSelNames_().join(', ')+' — 다음에 열어도 이 거래처들로 시작해요'); }
+      else toast('이 브라우저에서는 기본값을 저장할 수 없어요.', {err:true});
+      draw(); refreshClientBox_();
+    });
+    document.getElementById('clientPopClearDef').addEventListener('click', function(){
+      saveClientDefault_([]); toast('기본값을 지웠어요. 다음부터는 전체 거래처로 시작해요');
+      draw(); refreshClientBox_();
+    });
+    document.getElementById('clientPopAll').addEventListener('click', function(){
+      setClientSel_({}); draw(); refreshClientBox_(); renderAll();
+    });
+  }
+  btn.addEventListener('click', function(ev){ ev.stopPropagation(); if(pop.hidden) openPop(); else closeClientPop_(); });
+  pop.addEventListener('click', function(ev){ ev.stopPropagation(); });
   var clr = document.getElementById('clientFilterClear');
-  if(clr) clr.addEventListener('click', function(){ clearClientFilter(); el.value=''; applyClientFilterNow_(); });
+  if(clr) clr.addEventListener('click', function(){ setClientSel_({}); closeClientPop_(); refreshClientBox_(); renderAll(); });
 }
+document.addEventListener('click', function(){ closeClientPop_(); });
+document.addEventListener('keydown', function(ev){ if(ev.key==='Escape') closeClientPop_(); });
 var TYPE_DEFS = [
   {key:'ALL', label:'전체'},
   {key:'duesoon', label:'출항안내', color:'steel'},
@@ -3063,6 +3129,15 @@ function renderTodayTab(board, q){
   var rem = ((activeType==='blissue' && blRemAll) ? blRemAll : feedRemaining()).filter(function(x){return matchesSearch(x.s,q) && !(activeType==='blissue' && blMoved[x.s.id]);});
   var remLbl = activeType==='ALL' ? '모든 업무구분' : TYPE_LABEL[activeType];
   sections.push({id:'sec-remaining', tag:nextTag_(), title:'그 외 전체 (기준일이 아직 남은 건)', sub:remLbl+' 중 위 섹션에 해당하지 않는 모든 대기 건 · 기준일이 가까운 건이 위 · 기준일이 되면 자동으로 "오늘 할 일"로 넘어감', color:'slate', body:todayTable(rem,'sec-remaining','remaining'), count:rem.length, bulk:{items:rem.map(function(x){return {id:x.s.id,item:x.item.key,managementNo:x.s.managementNo};})}});
+  // [2026-12-23 현정님 요청] 프리타임 단추에서는 기준일 7일 이상 지난 건을 최우선으로 확인 → 그 섹션을 맨 위(01)로, 오늘 할 일은 02, 나머지는 차례로 번호를 다시 붙임
+  if(activeType==='freetime'){
+    var ftIdx = -1, tdIdx = -1;
+    sections.forEach(function(x,i){ if(x.id==='sec-freetime-old') ftIdx = i; if(x.id==='sec-today') tdIdx = i; });
+    if(ftIdx>tdIdx && tdIdx>=0){
+      var ftSec = sections.splice(ftIdx,1)[0]; sections.splice(tdIdx,0,ftSec);
+      var no = 0; sections.forEach(function(x){ if(/^\d+$/.test(x.tag)){ no++; x.tag = (no<10?'0':'')+no; } });
+    }
+  }
   renderSections(board, sections);
 }
 /* ================= 부킹확인중 (자유형식 메모장) 탭 =================
@@ -4221,13 +4296,7 @@ function saveRemarkFromEditor(){
   renderAll();
 }
 
-var lastClientOptsKey = '';
-function refreshClientDatalist_(){
-  var dl = document.getElementById('clientFilterList'); if(!dl) return;
-  var html = clientNameOptionsHtml_();
-  if(html!==lastClientOptsKey){ dl.innerHTML = html; lastClientOptsKey = html; }
-}
-function renderAll(){ refreshClientDatalist_(); refreshMgrFilter_(); renderMyClientsToggle(); renderKpis(); renderTabRow(); renderTypeChips(); renderBoard(); renderArchive(); renderRouteDocs(); }
+function renderAll(){ refreshClientBox_(); refreshMgrFilter_(); renderMyClientsToggle(); renderKpis(); renderTabRow(); renderTypeChips(); renderBoard(); renderArchive(); renderRouteDocs(); }
 function wireBoardEvents(){
   // renderSections()와 renderArchive() 양쪽에서 호출될 수 있어, 같은 화면 갱신 주기 안에서
   // 이미 배선된 요소를 다시 배선하면 리스너가 중복으로 쌓일 수 있음 — wired 플래그로 방지.
