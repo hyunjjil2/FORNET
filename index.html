@@ -4476,6 +4476,10 @@ function sleep_(ms){ return new Promise(function(resolve){ setTimeout(resolve, m
 var FETCH_TIMEOUT_MS = 30000;
 var UPLOAD_CHUNK_ROWS = 50;        // 엑셀 업로드: 한 번에 보내는 건수(2026-12-29)
 var UPLOAD_TIMEOUT_MS = 120000;    // 엑셀 업로드: 한 번 보낼 때 최대 기다리는 시간(구글 처리가 30초를 넘는 경우 대비)
+/* [2026-12-29] 구글 쪽 저장 작업 하나가 멈추면(실행 기록 doPost 360초 "시간이 초과되었습니다") 구글이 6분 뒤 강제로 끝낼 때까지
+   저장 잠금이 안 풀려 그동안 업로드가 모두 "다른 저장 작업이 진행 중"으로 실패함 → 업로드는 잠금이 풀릴 때까지 최대 7분 반 동안 20초마다 자동 재시도 */
+var UPLOAD_LOCK_WAIT_MS = 20000;
+var UPLOAD_LOCK_MAX_MS = 450000;
 function fetchWithTimeout_(url, opts, ms){
   var controller = new AbortController();
   var timer = setTimeout(function(){ controller.abort(); }, ms || FETCH_TIMEOUT_MS);
@@ -5367,14 +5371,31 @@ async function handleFile(file){
     // [2026-12-29] 한 번에 다 보내면 구글 쪽 처리가 30초를 넘겨 "저장하는 중"에서 멈춘 것처럼 보이던 문제 →
     // UPLOAD_CHUNK_ROWS건씩 나눠 차례로 보내고, 한 번에 최대 2분까지 기다림. 진행 건수·지난 시간을 1초마다 보여줌.
     // 같은 관리번호는 덮어쓰기(갱신)라 중간에 실패해 다시 올려도 중복되지 않음.
-    var result = {created:0, updated:0, skippedArchived:0, purge:{purged:0}}, upDone = 0, upT0 = Date.now();
-    var upSub = function(){ var sec = Math.round((Date.now()-upT0)/1000); return '전체 '+sheetRows.length+'건 중 '+upDone+'건 저장됨 · '+sec+'초 지났어요'+(sec>=40 ? ' — 구글 쪽 응답이 느려요. 창을 닫지 말고 조금만 기다려 주세요' : ''); };
+    var result = {created:0, updated:0, skippedArchived:0, purge:{purged:0}}, upDone = 0, upT0 = Date.now(), upWait = '', upLockLong = false;
+    var upSub = function(){ var sec = Math.round((Date.now()-upT0)/1000); var mmss = sec>=60 ? Math.floor(sec/60)+'분 '+(sec%60)+'초' : sec+'초';
+      return '전체 '+sheetRows.length+'건 중 '+upDone+'건 저장됨 · '+mmss+' 지났어요'+(upWait ? ' — '+upWait : (sec>=40 ? ' — 구글 쪽 응답이 느려요. 창을 닫지 말고 조금만 기다려 주세요' : '')); };
+    // 잠김·응답 없음은 잠금이 풀릴 때까지 자동 재시도(같은 관리번호는 갱신이라 다시 보내도 중복 없음)
+    var upPost = async function(chunk){
+      var t0c = Date.now(), tries = 0;
+      while(true){
+        try{ var r0 = await apiPost({action:'upsertMany', rows: chunk}, 0, {timeoutMs:UPLOAD_TIMEOUT_MS, maxRetry:0}); upWait = ''; return r0; }
+        catch(err){
+          var msg = String(err && err.message || '');
+          var transient = /다른 저장 작업이 진행 중|서버에 연결하지 못했|서버 응답을 해석하지/.test(msg) || (err && err.timeout);
+          if(!transient) throw err;
+          if(Date.now()-t0c > UPLOAD_LOCK_MAX_MS){ upLockLong = true; throw err; }
+          tries++;
+          upWait = '구글시트가 앞 작업 때문에 잠겨 있거나 응답이 없어요(구글이 최대 6분 뒤 자동으로 풀어요). 창을 닫지 말고 기다려 주세요 · 자동 재시도 '+tries+'번째';
+          await sleep_(UPLOAD_LOCK_WAIT_MS);
+        }
+      }
+    };
     uploadStatusStep('구글시트에 저장하는 중…', upSub());
     var upTimer = setInterval(function(){ var el = document.querySelector('.upload-status-sub'); if(el) el.textContent = upSub(); }, 1000);
     try{
       for(var ci = 0; ci < sheetRows.length; ci += UPLOAD_CHUNK_ROWS){
         var chunk = sheetRows.slice(ci, ci+UPLOAD_CHUNK_ROWS);
-        var part = await apiPost({action:'upsertMany', rows: chunk}, 0, {timeoutMs:UPLOAD_TIMEOUT_MS, maxRetry:1});
+        var part = await upPost(chunk);
         result.created += (part.created||0); result.updated += (part.updated||0); result.skippedArchived += (part.skippedArchived||0);
         if(part.purge && part.purge.purged) result.purge.purged += part.purge.purged;
         upDone += chunk.length;
@@ -5383,8 +5404,8 @@ async function handleFile(file){
     }catch(upErr){
       clearInterval(upTimer);
       var partMsg = upDone ? ('전체 '+sheetRows.length+'건 중 '+upDone+'건은 저장됐어요. 같은 파일을 다시 올리면 나머지가 들어가요(이미 들어간 건은 중복 없이 갱신만 돼요). ') : '';
-      var why = upErr.timeout ? '구글시트가 2분 넘게 응답하지 않았어요. ' : '';
-      throw new Error(partMsg + why + (upErr.message||''));
+      var why = upLockLong ? '구글시트가 7분 넘게 잠겨 있거나 응답하지 않았어요. 잠시 뒤 같은 파일을 다시 올려 주세요. ' : (upErr.timeout ? '구글시트가 2분 넘게 응답하지 않았어요. ' : '');
+      throw new Error(partMsg + why + (upLockLong ? '' : (upErr.message||'')));
     }
     clearInterval(upTimer);
     setProgress(100);
