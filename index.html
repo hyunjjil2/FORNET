@@ -3585,14 +3585,28 @@ var GB_STALE_MS = 5*60*1000;
 function gbConfigured_(){ return !!GB.url; }
 function gbParseYmd_(s){ var m = String(s||'').match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/); return m ? {y:+m[1], m:+m[2], d:+m[3]} : null; }
 function gbUtc_(o){ return Date.UTC(o.y, o.m-1, o.d); }
-/* 오늘 기준 남은 영업일(주말 제외): 오늘 마감 0, 지났으면 -1. 마감일이 주말이면 서버가 이미 앞의 금요일(eff)로 당겨 보냄 */
+/* 오늘 기준 남은 영업일(주말·공휴일 제외): 오늘 마감 0, 지났으면 -1.
+   공휴일은 업무 대시보드 서버가 내려주는 한국 공휴일(holidayDateSet)을 쓰고, 못 받았으면 아래 GB_HOLIDAYS 목록으로 대신함.
+   마감일 자체가 쉬는 날이면 바로 앞 영업일(gbEffOf_)로 당겨서 계산 */
+function gbKey_(o){ return o.y+'-'+String(o.m).padStart(2,'0')+'-'+String(o.d).padStart(2,'0'); }
+function gbHolName_(o){ var k = gbKey_(o); return (typeof holidayDateSet!=='undefined' && holidayDateSet[k]) || GB_HOLIDAYS[k] || ''; }
+function gbIsBiz_(ms){
+  var dow = new Date(ms).getUTCDay(); if(dow===0 || dow===6) return false;
+  var d = new Date(ms); return !gbHolName_({y:d.getUTCFullYear(), m:d.getUTCMonth()+1, d:d.getUTCDate()});
+}
+function gbEffOf_(r){
+  var d = gbParseYmd_(r && r.deadline); if(!d) return (r && r.eff) || '';
+  var ms = gbUtc_(d);
+  for(var g=0; g<30 && !gbIsBiz_(ms); g++) ms -= 86400000;
+  var e = new Date(ms); return gbKey_({y:e.getUTCFullYear(), m:e.getUTCMonth()+1, d:e.getUTCDate()});
+}
 function gbLeft_(effStr){
   var e = gbParseYmd_(effStr); if(!e) return null;
   var n = new Date(), t = {y:n.getFullYear(), m:n.getMonth()+1, d:n.getDate()};
   var a = gbUtc_(t), b = gbUtc_(e);
   if(b<a) return -1; if(b===a) return 0;
   var cnt = 0, cur = a;
-  while(cur<b){ cur += 86400000; var dow = new Date(cur).getUTCDay(); if(dow!==0 && dow!==6) cnt++; }
+  while(cur<b){ cur += 86400000; if(gbIsBiz_(cur)) cnt++; }
   return cnt;
 }
 var GB_DOW = ['일','월','화','수','목','금','토'];
@@ -3602,6 +3616,7 @@ function gbRowsPrepared_(){
   var rows = (GB.data && GB.data.rows) || [];
   return rows.map(function(r){
     var o = Object.assign({}, r);
+    o.eff = gbEffOf_(o);
     o.left = o.cancelled ? null : gbLeft_(o.eff);
     var etdOk = o.etd && getDday(o.etd)!==null;
     // 터미널 대조: 캔슬 건·이미 ETD가 7일 넘게 지난 건은 제외
@@ -3627,7 +3642,7 @@ function gbCounts_(){
 function gbTabCount_(){
   if(!GB.data || !GB.data.rows) return 0;
   var n = 0;
-  GB.data.rows.forEach(function(r){ if(r.cancelled) return; var l = gbLeft_(r.eff); if(l!=null && l>=0 && l<=3) n++; });
+  GB.data.rows.forEach(function(r){ if(r.cancelled) return; var l = gbLeft_(gbEffOf_(r)); if(l!=null && l>=0 && l<=3) n++; });
   return n;
 }
 function gbDdPill_(o){
@@ -3649,8 +3664,8 @@ function gbDlWarn_(o){
   if(!o || o.cancelled || !o.deadline) return '';
   var d = gbParseYmd_(o.deadline); if(!d) return '';
   var dow = new Date(gbUtc_(d)).getUTCDay();
-  var key = d.y+'-'+String(d.m).padStart(2,'0')+'-'+String(d.d).padStart(2,'0');
-  if(GB_HOLIDAYS[key]) return GB_HOLIDAYS[key];
+  var hn = gbHolName_(d);
+  if(hn) return hn;
   if(dow===0) return '일요일';
   if(dow===6) return '토요일';
   return '';
@@ -3692,7 +3707,7 @@ function gbSettingsHtml_(){
 }
 function gbBarHtml_(){
   var c = gbCounts_();
-  var wkN = 0; ((GB.data&&GB.data.rows)||[]).forEach(function(r){ if(!r.cancelled && gbDlWarn_(r) && gbLeft_(r.eff)>=0) wkN++; });
+  var wkN = 0; ((GB.data&&GB.data.rows)||[]).forEach(function(r){ if(!r.cancelled && gbDlWarn_(r) && gbLeft_(gbEffOf_(r))>=0) wkN++; });
   var when = GB.data && GB.data.fetchedAt ? new Date(GB.data.fetchedAt) : null;
   var whenTxt = when ? String(when.getHours()).padStart(2,'0')+':'+String(when.getMinutes()).padStart(2,'0')+' 기준 · '+((GB.data.rows||[]).length)+'건' : '아직 불러오지 않음';
   var termPart;
@@ -5601,6 +5616,9 @@ function termSetOn_(on){ TERM_ON = !!on; try{ localStorage.setItem('fw_termOn', 
 var TERM_DAY = 86400000;
 var TERM_AMBIG_DAYS = 10;   // 조기 출항 후보가 있을 때 ETD 이후 며칠 안의 다음 항차까지 같이 볼지
 function termVKey_(v){ return String(v||'').toUpperCase().replace(/[^0-9A-Z가-힣]/g,''); }
+/* 항차 번호(맨 끝 숫자 묶음)를 숫자로 — 대시보드 항차 "0001W" → 1, 터미널 Vessel Call "YWVD001" → 1. 숫자가 없으면 null */
+function termVoyNum_(v){ var m = String(v||'').match(/(\d+)(?!.*\d)/); return m ? parseInt(m[1],10) : null; }
+var TERM_EARLY_VOY_DAYS = 7;   // 항차 번호가 같으면 ETD보다 이만큼(일) 앞선 출항까지 "같은 항차의 조기 출항"으로 봄
 function termPortGroup_(p){
   var u = String(p||'').toUpperCase().replace(/\s+/g,'');
   if(!u) return null;
@@ -5702,6 +5720,13 @@ function termCheckOf_(s){
   }
   var base = dayFloor(etdD).getTime();
   var after = cands.filter(function(r){ return r.dep >= base - 2*TERM_DAY; });
+  // [2026-12-29 현정님 요청] ETD보다 3일 이상 앞선 출항은 원래 "이전 항차"로 보고 버렸는데(예: YM WAVERIDER 0001W, ETD 12/31인데 터미널 YWVD001 12/28 출항 →
+  // "이번 항차 일정 아직 안 올라옴"으로 잘못 뜸), 대시보드 항차 번호와 터미널 Vessel Call 번호가 같으면 같은 항차의 조기 출항으로 봄(ETD 7일 전까지만)
+  if(!after.length){
+    var vn = termVoyNum_(s.voyage);
+    var sameVoy = (vn===null) ? [] : cands.filter(function(r){ return r.dep < base - 2*TERM_DAY && r.dep >= base - TERM_EARLY_VOY_DAYS*TERM_DAY && termVoyNum_(r.call)===vn; });
+    if(sameVoy.length){ after = [sameVoy[sameVoy.length-1]].concat(cands.filter(function(r){ return r.dep >= base - 2*TERM_DAY; })); res.voyMatch = true; }
+  }
   if(!after.length){
     res.status = 'none'; res.beforeRange = beforeRange;
     // [2026-11-27] 터미널 스케줄로 확인이 안 되는 건 → 현정님이 출항 터미널 사이트에서 직접 확인해야 함(가장 눈에 띄게 표시).
